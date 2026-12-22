@@ -130,7 +130,7 @@ services:
     networks: [temporal]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U temporal"], interval: 10s, timeout: 5s, retries: 5 }
   temporal-elasticsearch:
-    image: elasticsearch:7.17.27@sha256:9a6443f55243f6acbfeb4a112d15eb3b9aac74bf25e0e39fa19b3ddd3a6879d0
+    image: elasticsearch:7.17.28@sha256:a06b03a2db8db2be43d3c3851e7bcebdd4fff79f4db08c7da6bad7a8776d3e15
     restart: unless-stopped
     environment:
       discovery.type: single-node
