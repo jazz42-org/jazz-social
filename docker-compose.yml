@@ -28,11 +28,11 @@ services:
       LISTMONK_db__host: listmonk-db
       LISTMONK_db__port: 5432
       LISTMONK_db__user: listmonk
-      LISTMONK_db__password: ${LISTMONK_DB_PASSWORD:?manca nel file .env: esegui ./prepara.sh}
+      LISTMONK_db__password: ${LISTMONK_DB_PASSWORD:?manca nel file .env, esegui ./prepara.sh}
       LISTMONK_db__database: listmonk
       LISTMONK_db__ssl_mode: disable
       LISTMONK_ADMIN_USER: ${LISTMONK_ADMIN_USER:-admin}
-      LISTMONK_ADMIN_PASSWORD: ${LISTMONK_ADMIN_PASSWORD:?manca nel file .env: esegui ./prepara.sh}
+      LISTMONK_ADMIN_PASSWORD: ${LISTMONK_ADMIN_PASSWORD:?manca nel file .env, esegui ./prepara.sh}
       TZ: Europe/Rome
     ports: ["127.0.0.1:${PORTA_LISTMONK:-9000}:9000"]
     volumes: [listmonk-uploads:/listmonk/uploads]
@@ -56,7 +56,7 @@ services:
       FRONTEND_URL: ${POSTIZ_PUBBLICO:-http://localhost:4007}
       NEXT_PUBLIC_BACKEND_URL: ${POSTIZ_PUBBLICO:-http://localhost:4007}/api
       BACKEND_INTERNAL_URL: http://localhost:3000
-      JWT_SECRET: ${POSTIZ_JWT:?manca nel file .env: esegui ./prepara.sh}
+      JWT_SECRET: ${POSTIZ_JWT:?manca nel file .env, esegui ./prepara.sh}
       DATABASE_URL: postgresql://postiz:${POSTIZ_DB_PASSWORD}@postiz-db:5432/postiz
       REDIS_URL: redis://postiz-redis:6379
       TEMPORAL_ADDRESS: temporal:7233
@@ -87,7 +87,7 @@ services:
   postiz-db:
     image: postgres:17-alpine
     restart: unless-stopped
-    environment: { POSTGRES_USER: postiz, POSTGRES_PASSWORD: "${POSTIZ_DB_PASSWORD:?manca nel file .env: esegui ./prepara.sh}", POSTGRES_DB: postiz }
+    environment: { POSTGRES_USER: postiz, POSTGRES_PASSWORD: "${POSTIZ_DB_PASSWORD:?manca nel file .env, esegui ./prepara.sh}", POSTGRES_DB: postiz }
     volumes: [postiz-db:/var/lib/postgresql/data]
     networks: [jazz]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U postiz -d postiz"], interval: 10s, timeout: 5s, retries: 5 }
@@ -106,7 +106,7 @@ services:
       DB: postgres12
       DB_PORT: 5432
       POSTGRES_USER: temporal
-      POSTGRES_PWD: ${TEMPORAL_DB_PASSWORD:?manca nel file .env: esegui ./prepara.sh}
+      POSTGRES_PWD: ${TEMPORAL_DB_PASSWORD:?manca nel file .env, esegui ./prepara.sh}
       POSTGRES_SEEDS: temporal-db
       DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/temporal.yaml
       ENABLE_ES: "true"
