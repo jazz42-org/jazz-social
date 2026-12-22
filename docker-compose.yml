@@ -95,7 +95,7 @@ services:
     networks: [jazz]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U postiz -d postiz"], interval: 10s, timeout: 5s, retries: 5 }
   postiz-redis:
-    image: redis:7.2@sha256:6a8e28edea75d4d5e9c98447447cc6c69f5ddb451f79177b10d76e877a6bdee5
+    image: redis:7.4@sha256:19f8c410eb398a34e767a57c9fd37cb9fb6e8c7b34439db8e8b856d861c10669
     restart: unless-stopped
     volumes: [postiz-redis:/data]
     networks: [jazz]
