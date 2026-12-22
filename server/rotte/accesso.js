@@ -2,7 +2,8 @@
 import { Errore, json, testo, scelta, id, rotta } from '../http.js';
 import * as auth from '../auth.js';
 
-// Il primo account, fuori da questo computer, chiede il SEGRETO dell'installazione: chi trova il sito appena pubblicato non diventa amministratore.
+// Il primo account, fuori da questo computer, chiede il codice di installazione: chi trova il sito appena pubblicato non diventa amministratore.
+// È un codice a parte, non SEGRETO: la chiave che cifra i connettori non passa mai dal browser.
 // "Questo computer" = connessione da 127.0.0.1 senza proxy (lo dice node.mjs, non il client) e indirizzo localhost (contro il DNS rebinding).
 const locale = (url, req) => req.headers.get('x-jazz-locale') === '1' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
 rotta('GET', '/api/auth/io', 'pubblico', async ({ db, utente, url, req }) => {
@@ -15,8 +16,8 @@ const entra = async (ctx, utenteId, resta) => {
 };
 rotta('POST', '/api/auth/primo', 'pubblico', async ctx => {
   if (!locale(ctx.url, ctx.req)) {
-    if (!ctx.env.SEGRETO) throw new Errore('Prima imposta SEGRETO nel file .env (vedi README).', 503);
-    if (!await auth.uguali(ctx.corpo.codice, ctx.env.SEGRETO)) throw new Errore('Codice di installazione sbagliato: è il SEGRETO del file .env.', 403);
+    if (!ctx.env.CODICE_INSTALLAZIONE || ctx.env.CODICE_INSTALLAZIONE.length < 16) throw new Errore('Prima imposta CODICE_INSTALLAZIONE nel file .env, almeno 16 caratteri (vedi README).', 503);
+    if (!await auth.uguali(ctx.corpo.codice, ctx.env.CODICE_INSTALLAZIONE)) throw new Errore('Codice di installazione sbagliato: è la riga CODICE_INSTALLAZIONE del file .env.', 403);
   }
   return entra(ctx, await auth.primoUtente(ctx.db, ctx.corpo), true);
 });

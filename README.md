@@ -61,7 +61,7 @@ Serve un computer o un server con Docker e Docker Compose. Bastano 4 GB di memor
 4. **Postiz**: apri <http://localhost:4007>.
    1. Crea il tuo account.
    2. Vai in **Settings → Agents / Dev** e copia la **API Key** (tasto Copy).
-   3. Nel file `.env` metti `POSTIZ_REGISTRAZIONE_CHIUSA=true`, così nessun altro può crearsi un account.
+   3. Dopo il tuo, Postiz non lascia creare altri account (`POSTIZ_REGISTRAZIONE_CHIUSA=true` nel `.env`). Per aggiungere un'altra persona a Postiz metti `false`, riavvia, falla registrare e rimetti `true`.
 
 5. Riavvia per leggere il `.env` aggiornato:
 
@@ -70,7 +70,7 @@ Serve un computer o un server con Docker e Docker Compose. Bastano 4 GB di memor
    ```
 
 6. **JazzSocial**: apri <http://localhost:5200>.
-   1. Crea il primo account: sarai l'amministratore.
+   1. Crea il primo account: sarai l'amministratore. Se JazzSocial è già online ti chiede il codice di installazione: è nel file `.env`, alla riga `CODICE_INSTALLAZIONE`.
    2. Crea l'organizzazione.
    3. In **Impostazioni → Collegamenti → Postiz** incolla la chiave copiata al punto 4.
 
@@ -113,7 +113,7 @@ postiz.tuoente.it  { reverse_proxy 127.0.0.1:4007 }
 
 Poi scrivi gli indirizzi veri nel `.env`: `PUBBLICO=https://social.tuoente.it` e `POSTIZ_PUBBLICO=https://postiz.tuoente.it`. Infine `docker compose up -d`.
 
-Il primo account di JazzSocial, da fuori, chiede il codice di installazione: è il valore di `SEGRETO` nel `.env`.
+Il primo account di JazzSocial, da fuori, chiede il codice di installazione: è il valore di `CODICE_INSTALLAZIONE` nel `.env`.
 
 Se cambi le porte e apri JazzSocial senza proxy davanti, metti `PROXY=0` nel `.env`: così il limite dei tentativi di accesso usa l'indirizzo vero e non quello che il browser dichiara.
 

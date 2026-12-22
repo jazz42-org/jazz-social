@@ -1,6 +1,7 @@
 # JazzSocial con i suoi due vicini: Postiz (pubblica sui social) e listmonk (manda le newsletter).
 # Postiz e listmonk sono AGPL e girano nei loro contenitori, con le loro immagini ufficiali: JazzSocial (MIT) parla con loro solo dalle API.
-# Versioni fissate: si aggiornano a mano, leggendo prima le note di rilascio. Tutte le porte ascoltano solo su 127.0.0.1:
+# Versioni fissate con la loro impronta (@sha256): si scarica sempre la stessa immagine, anche se qualcuno cambiasse quella con lo stesso nome.
+# Ogni impronta vale sia per i server normali (amd64) sia per quelli ARM (arm64). Si aggiornano a mano, leggendo prima le note di rilascio. Tutte le porte ascoltano solo su 127.0.0.1:
 # per aprirle al mondo serve un proxy con https davanti (vedi README).
 # I segreti vengono dal file .env, che crea ./prepara.sh.
 
@@ -21,7 +22,7 @@ services:
 
   # --- listmonk: newsletter ---
   listmonk:
-    image: listmonk/listmonk:v6.2.0
+    image: listmonk/listmonk:v6.2.0@sha256:f535d59e14991337a9f2d570273685378ae86b0d7698c3e00da444e3bc205286
     restart: unless-stopped
     command: [sh, -c, "./listmonk --install --idempotent --yes --config '' && ./listmonk --upgrade --yes --config '' && ./listmonk --config ''"]
     environment:
@@ -41,7 +42,7 @@ services:
     depends_on:
       listmonk-db: { condition: service_healthy }
   listmonk-db:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     restart: unless-stopped
     environment: { POSTGRES_USER: listmonk, POSTGRES_PASSWORD: "${LISTMONK_DB_PASSWORD}", POSTGRES_DB: listmonk }
     volumes: [listmonk-db:/var/lib/postgresql/data]
@@ -50,7 +51,7 @@ services:
 
   # --- Postiz: social ---
   postiz:
-    image: ghcr.io/gitroomhq/postiz-app:v2.30.1
+    image: ghcr.io/gitroomhq/postiz-app:v2.30.1@sha256:4c5e1c1e76aeaddb4ce15361267ea992115201a602a65dad8e6858ecba23b9ab
     restart: unless-stopped
     environment:
       MAIN_URL: ${POSTIZ_PUBBLICO:-http://localhost:4007}
@@ -62,8 +63,8 @@ services:
       REDIS_URL: redis://postiz-redis:6379
       TEMPORAL_ADDRESS: temporal:7233
       IS_GENERAL: "true"
-      # Dopo aver creato il tuo account in Postiz, metti POSTIZ_REGISTRAZIONE_CHIUSA=true nel .env e riavvia.
-      DISABLE_REGISTRATION: ${POSTIZ_REGISTRAZIONE_CHIUSA:-false}
+      # Chiusa: Postiz lascia creare solo il primo account (quando non c'è ancora nessuna organizzazione), poi più nessuno.
+      DISABLE_REGISTRATION: ${POSTIZ_REGISTRAZIONE_CHIUSA:-true}
       RUN_CRON: "true"
       STORAGE_PROVIDER: local
       UPLOAD_DIRECTORY: /uploads
@@ -86,14 +87,14 @@ services:
       postiz-redis: { condition: service_healthy }
       temporal: { condition: service_healthy }
   postiz-db:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     restart: unless-stopped
     environment: { POSTGRES_USER: postiz, POSTGRES_PASSWORD: "${POSTIZ_DB_PASSWORD:?manca nel file .env, esegui ./prepara.sh}", POSTGRES_DB: postiz }
     volumes: [postiz-db:/var/lib/postgresql/data]
     networks: [jazz]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U postiz -d postiz"], interval: 10s, timeout: 5s, retries: 5 }
   postiz-redis:
-    image: redis:7.2
+    image: redis:7.2@sha256:6a8e28edea75d4d5e9c98447447cc6c69f5ddb451f79177b10d76e877a6bdee5
     restart: unless-stopped
     volumes: [postiz-redis:/data]
     networks: [jazz]
@@ -101,7 +102,7 @@ services:
 
   # --- Temporal: la coda dei lavori di Postiz (programmazione dei post) ---
   temporal:
-    image: temporalio/auto-setup:1.28.1
+    image: temporalio/auto-setup:1.28.1@sha256:607d68caa111338d754771efb876c92dfcdae06d056e4530bb31cd0f37406e6a
     restart: unless-stopped
     environment:
       DB: postgres12
@@ -121,14 +122,14 @@ services:
       temporal-elasticsearch: { condition: service_healthy }
     healthcheck: { test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "temporal:7233"], interval: 10s, timeout: 5s, retries: 10, start_period: 30s }
   temporal-db:
-    image: postgres:16
+    image: postgres:16@sha256:ecbbbb0453093dc78b6b392958709fe7a7c631c1e860f0123ef4938c2c5246ea
     restart: unless-stopped
     environment: { POSTGRES_USER: temporal, POSTGRES_PASSWORD: "${TEMPORAL_DB_PASSWORD}" }
     volumes: [temporal-db:/var/lib/postgresql/data]
     networks: [temporal]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U temporal"], interval: 10s, timeout: 5s, retries: 5 }
   temporal-elasticsearch:
-    image: elasticsearch:7.17.27
+    image: elasticsearch:7.17.27@sha256:9a6443f55243f6acbfeb4a112d15eb3b9aac74bf25e0e39fa19b3ddd3a6879d0
     restart: unless-stopped
     environment:
       discovery.type: single-node
@@ -143,7 +144,7 @@ services:
   # Solo per chi deve guardare dentro la coda: docker compose --profile debug up -d temporal-ui
   temporal-ui:
     profiles: [debug]
-    image: temporalio/ui:2.34.0
+    image: temporalio/ui:2.34.0@sha256:cb17ea423d76a8a19a269d0bcd81fc12eee1f6365acd2a56b590dafb35696a95
     environment: { TEMPORAL_ADDRESS: "temporal:7233" }
     ports: ["127.0.0.1:8080:8080"]
     networks: [temporal]

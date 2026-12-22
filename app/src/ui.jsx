@@ -174,7 +174,7 @@ export async function testoPdf(file) {
   pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).href;
   const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise, pagine = [];
   for (let i = 1; i <= Math.min(doc.numPages, 300); i++) pagine.push((await (await doc.getPage(i)).getTextContent()).items.map(x => x.str + (x.hasEOL ? '\n' : ' ')).join(''));
-  return pagine.join('\n\n').trim();
+  return pagine.join('\n\n').trim().slice(0, 300_000); // il massimo che il server tiene (MAX_TESTO in server/rotte/file.js)
 }
 
 const ACCETTA = '.pdf,.doc,.docx,.odt,.xls,.xlsx,.ods,.ppt,.pptx,.odp,.csv,.xml,.txt,.md,.json,.png,.jpg,.jpeg,.webp';

@@ -50,7 +50,7 @@ before(async () => {
   });
   const asso = await servizio((req, res) => req.headers.authorization === 'Bearer chiave-asso-finta' ? rispondi(res, 200, stato.rubrica) : rispondi(res, 401, {}));
   finti = [postiz, listmonk, asso];
-  const env = creaEnv({ SEGRETO: 'x'.repeat(40), POSTIZ_URL: porta(postiz), LISTMONK_URL: porta(listmonk), LISTMONK_TOKEN: 'token-finto' });
+  const env = creaEnv({ SEGRETO: 'x'.repeat(40), CODICE_INSTALLAZIONE: 'codice-di-prova-123', POSTIZ_URL: porta(postiz), LISTMONK_URL: porta(listmonk), LISTMONK_TOKEN: 'token-finto' });
   app = servi(env); await new Promise(ok => app.listen(0, '127.0.0.1', ok));
   base = porta(app);
   Object.assign(globalThis, { envProva: env, assoUrl: porta(asso) });
@@ -71,9 +71,11 @@ test('JazzSocial dall\'inizio alla fine, con servizi finti', async t => {
   await t.test('sicurezza: da fuori il primo account chiede il codice, anche con intestazioni finte', async () => {
     const primo = h => fetch(base + '/api/auth/primo', { method: 'POST', headers: { 'content-type': 'application/json', ...h }, body: JSON.stringify({ nome: 'X', email: 'x@example.com', password: 'una-password-lunga' }) });
     assert.equal((await primo({ 'x-forwarded-for': '203.0.113.9' })).status, 403, 'dietro un proxy serve il codice');
+    const sbagliato = await fetch(base + '/api/auth/primo', { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.9' }, body: JSON.stringify({ nome: 'X', email: 'x@example.com', password: 'una-password-lunga', codice: 'x'.repeat(40) }) });
+    assert.equal(sbagliato.status, 403, 'SEGRETO non vale come codice di installazione');
     assert.equal((await primo({ 'x-forwarded-for': '203.0.113.9', 'x-jazz-locale': '1', host: 'localhost' })).status, 403, 'le intestazioni interne mandate dal client non contano');
     assert.equal((await primo({ origin: 'https://sito-cattivo.example' })).status, 403, 'una richiesta da un altro sito non passa');
-    const grande = new ReadableStream({ start(c) { for (let i = 0; i < 20; i++) c.enqueue(new TextEncoder().encode('x'.repeat(100_000))); c.close(); } });
+    const grande = new ReadableStream({ start(c) { for (let i = 0; i < 30; i++) c.enqueue(new TextEncoder().encode('x'.repeat(100_000))); c.close(); } });
     assert.equal((await fetch(base + '/api/auth/entra', { method: 'POST', headers: { 'content-type': 'application/json' }, body: grande, duplex: 'half' })).status, 413, 'un corpo enorme a pezzi si ferma al limite');
   });
   let o, S;

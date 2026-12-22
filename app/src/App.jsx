@@ -61,7 +61,7 @@ function Accesso({ primo, codice }) {
       sotto={primo ? "Sarai l'amministratore: potrai creare gli enti e invitare le altre persone." : invito ? 'Scegli il tuo nome e una password.' : 'Piano editoriale, social e newsletter della tua associazione.'}>
       <form className="accesso__modulo" onSubmit={m.manda}>
         {nuova && <Campo etichetta="Nome e cognome"><input {...m.campo('nome', { required: true, autoComplete: 'name' })} /></Campo>}
-        {primo && codice && <Campo etichetta="Codice di installazione" aiuto="Lo trovi nel file .env sul server, alla riga SEGRETO. Così solo chi ha installato JazzSocial crea l'amministratore."><input {...m.campo('codice', { required: true, type: 'password', autoComplete: 'off' })} /></Campo>}
+        {primo && codice && <Campo etichetta="Codice di installazione" aiuto="Lo trovi nel file .env sul server, alla riga CODICE_INSTALLAZIONE. Così solo chi ha installato JazzSocial crea l'amministratore."><input {...m.campo('codice', { required: true, type: 'password', autoComplete: 'off' })} /></Campo>}
         {!invito && <Campo etichetta="Email"><input {...m.campo('email', { type: 'email', required: true, autoComplete: 'email' })} /></Campo>}
         <CampoPassword etichetta="Password" aiuto={nuova ? 'Almeno 12 caratteri.' : ''} {...m.campo('password', { required: true, minLength: nuova ? 12 : undefined, autoComplete: nuova ? 'new-password' : 'current-password' })} />
         {nuova && <CampoPassword etichetta="Conferma la password" {...m.campo('conferma', { required: true, autoComplete: 'new-password' })} />}

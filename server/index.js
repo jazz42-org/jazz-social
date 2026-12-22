@@ -13,7 +13,7 @@ import { giroListe, paginaModulo } from './rotte/contatti.js';
 import { apriLink } from './rotte/risultati.js';
 
 // Il corpo si legge contando i byte: oltre il massimo ci si ferma, anche senza content-length (invio a pezzi).
-const MAX_JSON = 1024 * 1024;
+const MAX_JSON = 2 * 1024 * 1024; // basta per il testo più lungo di un PDF (300 000 caratteri, anche accentati)
 async function leggiCorpo(req, max) {
   if (!req.body) return new Uint8Array();
   const pezzi = []; let n = 0;
