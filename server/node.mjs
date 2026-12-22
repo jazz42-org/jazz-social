@@ -97,7 +97,8 @@ export function servi(env) {
       // L'IP è l'ultimo di X-Forwarded-For, quello scritto dal proxy (Traefik, Caddy). shortcut: con due proxy in fila è l'IP del primo proxy; allora leggere un'intestazione dedicata.
       const sock = req.socket.remoteAddress || '', xff = req.headers['x-forwarded-for'];
       delete req.headers['x-jazz-ip']; delete req.headers['x-jazz-locale'];
-      req.headers['x-jazz-ip'] = xff ? String(xff).split(',').pop().trim() : sock;
+      // X-Forwarded-For vale solo se c'è davvero un proxy davanti (PROXY=1): senza, chiunque potrebbe inventarlo.
+      req.headers['x-jazz-ip'] = xff && process.env.PROXY === '1' ? String(xff).split(',').pop().trim() : sock;
       if (!xff && /^(127\.|::1$|::ffff:127\.)/.test(sock)) req.headers['x-jazz-locale'] = '1';
       const r = new Request(`${proto}://${host}${req.url}`, { method: metodo, headers: req.headers, ...(metodo !== 'GET' && metodo !== 'HEAD' && { body: Readable.toWeb(req), duplex: 'half' }) });
       const risposta = await app.fetch(r, env, { waitUntil: p => p.catch(e => console.error(e)) });

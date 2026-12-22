@@ -12,6 +12,16 @@ import { giroEsiti } from './rotte/piano.js';
 import { giroListe, paginaModulo } from './rotte/contatti.js';
 import { apriLink } from './rotte/risultati.js';
 
+// Il corpo si legge contando i byte: oltre il massimo ci si ferma, anche senza content-length (invio a pezzi).
+const MAX_JSON = 1024 * 1024;
+async function leggiCorpo(req, max) {
+  if (!req.body) return new Uint8Array();
+  const pezzi = []; let n = 0;
+  for await (const p of req.body) { n += p.length; if (n > max) { await req.body.cancel?.().catch(() => {}); return null; } pezzi.push(p); }
+  const tutto = new Uint8Array(n); let i = 0; for (const p of pezzi) { tutto.set(p, i); i += p.length; }
+  return tutto;
+}
+
 // --- Smistamento ---
 async function api(req, env) {
   const url = new URL(req.url), db = env.DB;
@@ -28,13 +38,16 @@ async function api(req, env) {
     const nome = req.headers.get('x-jazz-file');
     if (!nome) return json({ errore: 'Richiesta non valida.' }, 415);
     if (Number(req.headers.get('content-length')) > MAX_FILE) return json({ errore: 'Il file supera i 20 MB.' }, 413);
-    const byte = new Uint8Array(await req.arrayBuffer());
+    const byte = await leggiCorpo(req, MAX_FILE);
+    if (!byte) return json({ errore: 'Il file supera i 20 MB.' }, 413);
     if (!byte.length) return json({ errore: 'Il file è vuoto.' }, 400);
     if (byte.length > MAX_FILE) return json({ errore: 'Il file supera i 20 MB.' }, 413);
     ctx.file = { byte, nome: decodeURIComponent(nome).replace(/[\\/\u0000-\u001f]/g, '_').slice(0, 200), mime: req.headers.get('content-type') || 'application/octet-stream' };
   } else if (req.method === 'POST' || req.method === 'PUT') { // DELETE da un altro sito richiede comunque il permesso CORS
     if (!(req.headers.get('content-type') || '').startsWith('application/json')) return json({ errore: 'Richiesta non valida.' }, 415);
-    ctx.corpo = await req.json().catch(() => null);
+    const byte = await leggiCorpo(req, MAX_JSON);
+    if (!byte) return json({ errore: 'Dati troppo grandi.' }, 413);
+    try { ctx.corpo = JSON.parse(new TextDecoder().decode(byte)); } catch { ctx.corpo = null; }
     if (!ctx.corpo || typeof ctx.corpo !== 'object') return json({ errore: 'Dati non validi.' }, 400);
   }
   if (r.livello === 'app') {

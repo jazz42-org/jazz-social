@@ -21,13 +21,15 @@ rotta('GET', '/api/org/:slug/liste', 'org', async ({ db, org }) => (await db.pre
   (SELECT count(*) FROM contatti WHERE lista_id = l.id AND stato = 'in_attesa') AS in_attesa, (SELECT count(*) FROM contatti WHERE lista_id = l.id AND stato = 'disiscritto') AS disiscritti
   FROM liste l WHERE l.org_id = ? ORDER BY l.nome`).bind(org.id).all()).results.map(leggi));
 
-rotta('POST', '/api/org/:slug/liste', 'scrive', async ({ env, db, org, corpo }) => {
+rotta('POST', '/api/org/:slug/liste', 'scrive', async ({ env, db, org, corpo, utente }) => {
   const fonte = scelta(corpo.fonte, FONTI, 'Fonte'), nome = testo(corpo.nome, 'nome', { obbligatorio: true, max: 100 }), config = {};
   if (fonte === 'jazzasso' || fonte === 'jazzdonor') {
     config.collegamento_id = id(corpo.collegamento_id);
     if (!await db.prepare('SELECT 1 FROM collegamenti WHERE id = ? AND org_id = ?').bind(config.collegamento_id, org.id).first()) throw new Errore("Collega prima l'app in Impostazioni, App Jazz collegate.");
     config.consenso = fonte === 'jazzasso' ? scelta(corpo.consenso || 'newsletter', ['newsletter', 'comunicazioni'], 'Consenso') : 'newsletter';
   }
+  // Il foglio si legge con l'account Google dell'ente: solo l'amministratore sceglie quale, come per Drive.
+  if (fonte === 'sheets' && utente.ruolo !== 'admin') throw new Errore("Le liste da Google Sheets le crea l'amministratore.", 403);
   if (fonte === 'sheets') { config.conto = testo(corpo.conto, 'account Google', { obbligatorio: true }); config.link = testo(corpo.link, 'link del foglio', { obbligatorio: true, max: 500 }); }
   const l = leggi(await db.prepare('INSERT INTO liste (org_id, nome, fonte, config) VALUES (?, ?, ?, ?) RETURNING *').bind(org.id, nome, fonte, JSON.stringify(config)).first());
   if (['jazzasso', 'jazzdonor', 'sheets'].includes(fonte)) await rileggi(env, db, org, l).catch(e => { throw new Errore(`Lista creata, ma la prima lettura non è riuscita: ${e.message}`, e.stato || 502); });
@@ -147,9 +149,10 @@ async function rileggi(env, db, org, l) {
   await db.prepare("UPDATE liste SET letta = datetime('now'), esito = 'ok' WHERE id = ?").bind(l.id).run();
   return esito;
 }
-rotta('POST', '/api/org/:slug/liste/:lid/rileggi', 'scrive', async ({ env, db, org, p }) => {
+rotta('POST', '/api/org/:slug/liste/:lid/rileggi', 'scrive', async ({ env, db, org, p, utente }) => {
   const l = await lista(db, org, p.lid);
   if (!['jazzasso', 'jazzdonor', 'sheets'].includes(l.fonte)) throw new Errore('Questa lista non ha una fonte da rileggere.', 409);
+  if (l.fonte === 'sheets' && utente.ruolo !== 'admin') throw new Errore("Le liste da Google Sheets le rilegge l'amministratore.", 403);
   return rileggi(env, db, org, l);
 });
 

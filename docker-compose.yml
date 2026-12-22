@@ -13,6 +13,7 @@ services:
     environment:
       POSTIZ_URL: http://postiz:5000
       LISTMONK_URL: http://listmonk:9000
+      PROXY: ${PROXY:-1} # aperto solo su 127.0.0.1: da fuori si arriva da un proxy (Caddy, Traefik), che scrive l'IP vero
     ports: ["127.0.0.1:${PORTA_JAZZSOCIAL:-5200}:5200"]
     volumes: [jazzsocial-dati:/app/dati]
     networks: [jazz]

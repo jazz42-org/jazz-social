@@ -73,6 +73,8 @@ test('JazzSocial dall\'inizio alla fine, con servizi finti', async t => {
     assert.equal((await primo({ 'x-forwarded-for': '203.0.113.9' })).status, 403, 'dietro un proxy serve il codice');
     assert.equal((await primo({ 'x-forwarded-for': '203.0.113.9', 'x-jazz-locale': '1', host: 'localhost' })).status, 403, 'le intestazioni interne mandate dal client non contano');
     assert.equal((await primo({ origin: 'https://sito-cattivo.example' })).status, 403, 'una richiesta da un altro sito non passa');
+    const grande = new ReadableStream({ start(c) { for (let i = 0; i < 20; i++) c.enqueue(new TextEncoder().encode('x'.repeat(100_000))); c.close(); } });
+    assert.equal((await fetch(base + '/api/auth/entra', { method: 'POST', headers: { 'content-type': 'application/json' }, body: grande, duplex: 'half' })).status, 413, 'un corpo enorme a pezzi si ferma al limite');
   });
   let o, S;
   await t.test('primo account ed ente', async () => {
@@ -239,6 +241,7 @@ test('JazzSocial dall\'inizio alla fine, con servizi finti', async t => {
     const r = await api('POST', `${S}/contenuti/${c.id}/stato`, { stato: 'programmato' });
     assert.equal(r.stato, 403); assert.match(r.j.errore, /un'altra persona/);
     assert.equal((await api('POST', `${S}/contenuti/${c.id}/ora`, {})).stato, 403, 'nemmeno pubblicando subito');
+    assert.equal((await api('POST', `${S}/liste`, { nome: 'Foglio', fonte: 'sheets', conto: 'x', link: 'https://docs.google.com/x' })).stato, 403, 'un membro non legge fogli Google con l\'account dell\'ente');
     cookie = admin;
     const ok = await api('POST', `${S}/contenuti/${c.id}/stato`, { stato: 'programmato' });
     assert.equal(ok.stato, 200);

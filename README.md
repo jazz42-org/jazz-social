@@ -113,6 +113,10 @@ postiz.tuoente.it  { reverse_proxy 127.0.0.1:4007 }
 
 Poi scrivi gli indirizzi veri nel `.env`: `PUBBLICO=https://social.tuoente.it` e `POSTIZ_PUBBLICO=https://postiz.tuoente.it`. Infine `docker compose up -d`.
 
+Il primo account di JazzSocial, da fuori, chiede il codice di installazione: è il valore di `SEGRETO` nel `.env`.
+
+Se cambi le porte e apri JazzSocial senza proxy davanti, metti `PROXY=0` nel `.env`: così il limite dei tentativi di accesso usa l'indirizzo vero e non quello che il browser dichiara.
+
 listmonk resta interno. Per entrarci usa un tunnel SSH: `ssh -L 9000:127.0.0.1:9000 server`.
 
 ## Copie di sicurezza e aggiornamenti
