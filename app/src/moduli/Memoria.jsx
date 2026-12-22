@@ -53,8 +53,8 @@ export function Collegamenti() {
       <Stati stato={d} vuoto={<p>Nessuna app collegata.</p>}>{l => <ul className="brain__documenti">{l.map(c => <li key={c.id}><strong>{c.nome}</strong> <span className="tabella__meta">{c.url}</span><button type="button" className="btn btn--piccolo btn--testo" onClick={() => togli(c)}>Scollega</button></li>)}</ul>}</Stati>
       <form className="modulo" onSubmit={m.manda}>
         <div className="griglia-campi">
-          <Campo etichetta="Nome"><input required maxLength={60} placeholder="JazzGrant" {...m.campo('nome')} /></Campo>
-          <Campo etichetta="Indirizzo"><input required type="url" placeholder="https://…" {...m.campo('url')} /></Campo>
+          <Campo etichetta="Nome" aiuto="Per esempio: JazzGrant."><input required maxLength={60} {...m.campo('nome')} /></Campo>
+          <Campo etichetta="Indirizzo" aiuto="Inizia con https://"><input required type="url" {...m.campo('url')} /></Campo>
           <CampoPassword etichetta="Chiave" required autoComplete="off" {...m.campo('chiave')} />
         </div>
         <Errore testo={m.errore} />

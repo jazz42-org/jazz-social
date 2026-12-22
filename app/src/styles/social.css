@@ -5,36 +5,59 @@
 .mese strong { min-width: 9rem; text-align: center; text-transform: capitalize; }
 
 .calendario { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--carta); border: 1px solid var(--filetto); border-radius: var(--r-md); }
-.calendario th { padding: var(--space-xs); font: 500 var(--text-xs)/1 var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--inchiostro-2, var(--inchiostro)); border-bottom: 1px solid var(--filetto); }
+.calendario th { padding: var(--space-xs); font: 500 var(--text-xs)/1 var(--font); color: var(--inchiostro-2); border-bottom: 1px solid var(--filetto); }
 .calendario td { height: 7.5rem; vertical-align: top; padding: var(--space-xs); border: 1px solid var(--filetto); position: relative; }
-.calendario__giorno { display: block; font: 500 var(--text-xs)/1.4 var(--mono); color: var(--inchiostro-2, var(--inchiostro)); }
+.calendario__giorno { display: block; font: 500 var(--text-xs)/1.4 var(--font); font-variant-numeric: tabular-nums; color: var(--inchiostro-2); }
 .calendario__oggi { background: var(--blu-tinta); }
-.calendario__oggi .calendario__giorno { color: var(--azione); font-weight: 700; }
-.calendario__post { display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 3px; padding: 2px 4px; border: 0; border-left: 3px solid var(--filetto); border-radius: var(--r-xs);
-  background: var(--crema); color: var(--inchiostro); font: var(--text-xs)/1.3 var(--font); text-align: left; cursor: pointer; }
-.calendario__post span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.calendario__post:hover { background: var(--hover); }
-.calendario__post--bozza { border-left-color: #c9a227; }
-.calendario__post--approvare { border-left-color: #d9822b; }
-.calendario__post--programmato { border-left-color: var(--azione); }
-.calendario__post--pubblicato { border-left-color: var(--fatto); }
-.calendario__post--errore { border-left-color: var(--urgente); }
-.calendario__post .logo-canale svg { width: 14px; height: 14px; }
-.calendario__aggiungi { position: absolute; top: 2px; right: 4px; border: 0; background: none; color: var(--inchiostro-3, var(--inchiostro)); font-size: var(--text-md); cursor: pointer; opacity: 0; }
+.calendario__oggi .calendario__giorno { color: var(--su-tinta); font-weight: 700; }
+/* Il colore del post è quello del suo stato, dalla stessa tavolozza delle etichette: si adatta al tema scuro. */
+.calendario__post { display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 3px; padding: 2px 6px; border: 0; border-radius: var(--r-xs);
+  font: var(--text-xs)/1.3 var(--font); text-align: left; cursor: pointer; }
+.calendario__post:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.voce__titolo { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.calendario__post .logo-canale svg, .agenda__post .logo-canale svg { width: 14px; height: 14px; }
+.calendario__aggiungi { position: absolute; top: 2px; right: 4px; min-width: 1.5rem; border: 0; border-radius: var(--r-xs); background: none; color: var(--inchiostro-2); font-size: var(--text-md); cursor: pointer; opacity: 0; }
 .calendario td:hover .calendario__aggiungi, .calendario__aggiungi:focus-visible { opacity: 1; }
+.calendario__aggiungi:hover { background: var(--hover); }
+@media (hover: none) { .calendario__aggiungi { opacity: 1; } }
+.legenda { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin: var(--space-sm) 0 0; }
 .canali { display: inline-flex; gap: 2px; }
 
-.scheda-post { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: var(--space-lg); }
-.scheda-post__lato { border-left: 1px solid var(--filetto); padding-left: var(--space-md); display: flex; flex-direction: column; gap: var(--space-sm); }
+/* Su telefono l'agenda prende il posto della griglia del mese. */
+.agenda { display: none; list-style: none; margin: 0; padding: 0; gap: var(--space-md); }
+.agenda__giorno { margin: 0 0 var(--space-2xs); font-size: var(--text-sm); font-weight: 600; color: var(--inchiostro-2); }
+.agenda__giorno::first-letter { text-transform: uppercase; }
+.agenda__riga { display: flex; align-items: center; gap: var(--space-xs); padding: var(--space-2xs) 0; border-bottom: 1px solid var(--filetto); }
+.agenda__post { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-xs); padding: var(--space-xs); border: 0; border-radius: var(--r-sm);
+  font: var(--text-sm)/1.3 var(--font); text-align: left; cursor: pointer; min-height: 44px; }
+@media (max-width: 48rem) { .calendario-mese { display: none; } .agenda { display: grid; } }
+
+.tabella__titolo { font-size: inherit; font-weight: 500; color: var(--inchiostro); padding: 0; text-align: left; }
+
+/* Scheda del post: modulo a sinistra; stato, azioni e note a destra. Su telefono stato e azioni vanno in cima. */
+.scheda-post { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; grid-template-areas: "modulo lato" "modulo note"; grid-template-rows: auto 1fr; gap: var(--space-md) var(--space-lg); }
+.scheda-post--nuova { grid-template-columns: minmax(0, 1fr); grid-template-areas: "modulo"; }
+.scheda-post__modulo { grid-area: modulo; }
+.scheda-post__lato { grid-area: lato; border-left: 1px solid var(--filetto); padding-left: var(--space-md); display: flex; flex-direction: column; gap: var(--space-sm); }
+.scheda-post__note { grid-area: note; border-left: 1px solid var(--filetto); padding-left: var(--space-md); align-self: start; }
 .azioni--colonna { flex-direction: column; align-items: stretch; }
 .problemi { margin: 0; padding-left: 1.1rem; color: var(--urgente); font-size: var(--text-sm); }
+.note h3 { margin-top: 0; }
 .note ul { padding-left: 0; list-style: none; font-size: var(--text-sm); }
 .note li { padding: var(--space-xs) 0; border-bottom: 1px solid var(--filetto); }
-@media (max-width: 760px) { .scheda-post { grid-template-columns: 1fr; } .scheda-post__lato { border-left: 0; padding-left: 0; } .calendario td { height: 5rem; } }
-
+.scelta--spenta { color: var(--inchiostro-2); }
+.scelta .tabella__meta { margin-left: 2px; }
+.scelte__nota { flex-basis: 100%; margin: 0; }
+.altro .griglia-campi { margin-top: var(--space-xs); }
+@media (max-width: 760px) {
+  .scheda-post { grid-template-columns: 1fr; grid-template-areas: "lato" "modulo" "note"; grid-template-rows: auto; }
+  .scheda-post__lato, .scheda-post__note { border-left: 0; padding-left: 0; }
+  .scheda-post__lato { border-bottom: 1px solid var(--filetto); padding-bottom: var(--space-md); }
+  .calendario td { height: 5rem; }
+}
 .galleria { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--space-md); padding: 0; list-style: none; }
 .galleria__voce { display: flex; flex-direction: column; gap: 4px; background: var(--carta); border: 1px solid var(--filetto); border-radius: var(--r-md); padding: var(--space-xs); }
-.galleria__voce img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-sm); background: var(--crema); }
+.galleria__voce img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-sm); background: var(--hover); }
 .galleria__nome { font-size: var(--text-sm); overflow-wrap: anywhere; }
 .galleria--piccola { grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: var(--space-sm); }
 .galleria--piccola .galleria__voce { position: relative; cursor: pointer; font-size: var(--text-xs); }
@@ -44,7 +67,10 @@
 .campioni { display: flex; gap: var(--space-xs); }
 .campione { width: 2rem; height: 2rem; border-radius: var(--r-sm); border: 1px solid var(--filetto); }
 .firme { padding: 0; list-style: none; display: grid; gap: var(--space-md); }
-.riga--dettaglio td { background: var(--crema); font-size: var(--text-sm); }
+.riga--dettaglio td { background: var(--hover); font-size: var(--text-sm); }
 .tag .logo-canale svg { width: 14px; height: 14px; }
 /* Più account dello stesso social, sotto la sua riga nei collegamenti. */
 .connettore__account { list-style: none; margin: 0; padding: 0 0 0 calc(20px + var(--space-xs)); display: grid; gap: 2px; font-size: var(--text-sm); }
+/* Fonti di una lista: logo e nome con il loro spazio. */
+.fonte { display: flex; gap: var(--space-xs); align-items: flex-start; }
+.fonte > span:last-child { display: grid; }

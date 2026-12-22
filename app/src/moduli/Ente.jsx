@@ -15,7 +15,7 @@ function ModuloEnte({ iniziali, invia, bottone, titolo }) {
       {titolo && <h2 className="sezione__titolo">{titolo}</h2>}
       <fieldset disabled={!puo} className="modulo">
         <Campo etichetta="Nome dell'organizzazione"><input {...m.campo('nome', { required: true, maxLength: 200 })} /></Campo>
-        <Campo etichetta="Sito" aiuto="Facoltativo. Serve all'AI e ai link delle campagne."><input type="url" placeholder="https://…" {...m.campo('sito', { maxLength: 200 })} /></Campo>
+        <Campo etichetta="Sito" aiuto="Facoltativo. Serve all'AI e ai link delle campagne."><input type="url" {...m.campo('sito', { maxLength: 200 })} /></Campo>
         <Errore testo={m.errore} />
         {puo && <div className="modulo__azioni"><Invia attesa={m.attesa}>{bottone}</Invia></div>}
       </fieldset>
@@ -113,7 +113,7 @@ function Firme() {
           <button type="button" className="btn btn--piccolo btn--testo btn--pericolo" onClick={() => togli(x)}>Togli</button></span>}</li>)}</ul>}</Stati>
       {puo && <form className="modulo" onSubmit={m.manda}><h3>Nuova firma</h3>
         <Campo etichetta="Nome" aiuto="Solo per sceglierla: per esempio Presidenza o Segreteria."><input required maxLength={100} {...m.campo('nome')} /></Campo>
-        <Campo etichetta="Testo"><textarea rows={4} required maxLength={2000} placeholder={'Un saluto,\nla segreteria'} {...m.campo('testo')} /></Campo>
+        <Campo etichetta="Testo" aiuto="Per esempio: «Un saluto, la segreteria», con indirizzo e telefono."><textarea rows={4} required maxLength={2000} {...m.campo('testo')} /></Campo>
         <label className="scelta"><input {...m.spunta('predefinita')} />Predefinita</label>
         <Errore testo={m.errore} /><div className="modulo__azioni"><Invia attesa={m.attesa}>Aggiungi la firma</Invia></div></form>}
     </section>);

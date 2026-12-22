@@ -123,6 +123,12 @@ export function useModulo(iniziali, invia) {
 }
 export const Errore = ({ testo }) => testo ? <p className="errore-campo" role="alert">{testo}</p> : null;
 export const Invia = ({ attesa, children }) => <button className="btn btn--primario" disabled={attesa} aria-busy={attesa}>{attesa ? 'Un momento…' : children}</button>;
+// Copia negli appunti e lo dice accanto al bottone, per due secondi (niente notifiche che compaiono e spariscono altrove).
+export function Copia({ testo, piccolo }) {
+  const [fatto, setFatto] = useState(false);
+  const copia = async () => { await navigator.clipboard.writeText(testo); setFatto(true); setTimeout(() => setFatto(false), 2000); };
+  return <button type="button" className={'btn' + (piccolo ? ' btn--piccolo' : '')} onClick={copia}><span aria-live="polite">{fatto ? 'Copiato' : 'Copia'}</span></button>;
+}
 
 // Scelta di una persona della rubrica.
 export function ScegliPersona({ valore, cambia, ruolo, etichetta = 'Persona' }) {

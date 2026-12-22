@@ -5,7 +5,7 @@ import Connettori, { SceltaAi } from './Connettori.jsx';
 import { Collegamenti } from './Memoria.jsx';
 import { usePercorso, impostaParametro, Link } from '../router.jsx';
 import { Logo } from '../ui.jsx';
-import { useOrg, useDati, Stati, Testata, Campo, useModulo, Errore, Invia, useIo, dataBreve, applicaTema } from '../ui.jsx';
+import { useOrg, useDati, Stati, Testata, Campo, useModulo, Errore, Invia, useIo, dataBreve, applicaTema, Copia } from '../ui.jsx';
 
 const RUOLI = { admin: 'Amministratore', membro: 'Membro', lettore: 'Sola lettura' };
 
@@ -27,7 +27,7 @@ function Utenti() {
         <Invia attesa={m.attesa}>Crea l'invito</Invia><Errore testo={m.errore} />
       </form>
       {link && <div className="utenti-link"><input readOnly value={link} onFocus={e => e.target.select()} aria-label="Link di invito" />
-        <button type="button" className="btn" onClick={() => navigator.clipboard.writeText(link)}>Copia</button>
+        <Copia testo={link} />
         <span className="tabella__meta">Mandalo tu alla persona: vale 7 giorni e una volta sola.</span></div>}
       <Stati stato={u} righe={2} vuoto={null}>
         {lista => (
@@ -56,14 +56,14 @@ function Chiavi() {
       <h2>Chiavi per le altre app Jazz</h2>
       <p className="testata__sotto">Una chiave per app. Con la chiave un'altra app Jazz di {org.nome} può cercare nella Memoria di JazzSocial; i contatti non escono mai da qui.</p>
       <form className="vassoio" onSubmit={m.manda}>
-        <Campo etichetta="Nome dell'app"><input {...m.campo('nome', { required: true, maxLength: 100, placeholder: 'JazzGrant' })} /></Campo>
+        <Campo etichetta="Nome dell'app" aiuto="Per esempio: JazzGrant."><input {...m.campo('nome', { required: true, maxLength: 100 })} /></Campo>
         <fieldset className="modulo"><legend className="campo__etichetta">Serve per</legend>
           {Object.entries(USI).map(([a, n]) => <label key={a} className="accesso__spunta"><input type="checkbox" checked={ambiti.includes(a)} onChange={e => setAmbiti(e.target.checked ? [...ambiti, a] : ambiti.filter(x => x !== a))} /> {n}</label>)}
         </fieldset>
         <Invia attesa={m.attesa}>Crea la chiave</Invia><Errore testo={m.errore} />
       </form>
       {nuova && <div className="utenti-link"><input readOnly value={nuova} onFocus={e => e.target.select()} aria-label="Chiave" />
-        <button type="button" className="btn" onClick={() => navigator.clipboard.writeText(nuova)}>Copia</button>
+        <Copia testo={nuova} />
         <span className="tabella__meta">Copiala ora: non si vedrà più.</span></div>}
       <Stati stato={k} righe={2} vuoto={<p>Nessuna chiave.</p>}>
         {lista => (

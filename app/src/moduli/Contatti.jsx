@@ -2,12 +2,12 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import { usePercorso, impostaParametro, Link } from '../router.jsx';
-import { useOrg, useDati, Stati, Testata, Campo, Finestra, useModulo, Errore, Invia, Scrive, usePuoScrivere, caricaFile, dataBreve } from '../ui.jsx';
+import { useOrg, useDati, Stati, Testata, Campo, Finestra, useModulo, Errore, Invia, Scrive, usePuoScrivere, caricaFile, dataBreve, Copia } from '../ui.jsx';
 import { Logo } from '../Loghi.jsx';
 
 const FONTI = { jazzasso: ['jazz', 'Rubrica di JazzAsso', 'Chi ha dato il consenso in JazzAsso; si rilegge ogni giorno.'], jazzdonor: ['donor', 'Contatti di JazzDonor', 'Donatori con il consenso alla newsletter; si rilegge ogni giorno.'],
   sheets: ['sheets', 'Google Sheet', 'Un foglio con una colonna email; si rilegge ogni giorno.'], file: ['excel', 'File', 'CSV, Excel (.xlsx) o OpenDocument (.ods).'],
-  mano: ['file', 'A mano', 'Una persona alla volta.'], modulo: ['newsletter', "Modulo d'iscrizione", 'Una pagina da mettere sul sito: chi si iscrive conferma via email.'] };
+  mano: ['mano', 'A mano', 'Una persona alla volta.'], modulo: ['newsletter', "Modulo d'iscrizione", 'Una pagina da mettere sul sito: chi si iscrive conferma via email.'] };
 const STATO = { attivo: ['verde', 'Attivo'], in_attesa: ['giallo', 'In attesa di conferma'], disiscritto: ['grigio', 'Disiscritto'] };
 
 export default function Contatti() {
@@ -27,11 +27,11 @@ export default function Contatti() {
           <td>{x.letta ? <>{dataBreve(x.letta.slice(0, 10))}{x.esito && x.esito !== 'ok' && <span className="errore-campo">{x.esito}</span>}</> : '—'}</td></tr>)}</tbody>
       </table>}</Stati>
     {lista && <Lista key={lista.id} l={lista} ricarica={l.ricarica} />}
-    <Finestra aperta={nuova} chiudi={() => setNuova(false)} titolo="Nuova lista"><NuovaLista fatto={x => { setNuova(false); l.ricarica(); impostaParametro('lista', x.id); }} /></Finestra>
+    <Finestra aperta={nuova} chiudi={() => setNuova(false)} titolo="Nuova lista"><NuovaLista annulla={() => setNuova(false)} fatto={x => { setNuova(false); l.ricarica(); impostaParametro('lista', x.id); }} /></Finestra>
   </>);
 }
 
-function NuovaLista({ fatto }) {
+function NuovaLista({ fatto, annulla }) {
   const { org } = useOrg();
   const m = useModulo({ fonte: 'mano', consenso: 'newsletter' }, async v => fatto(await api(`/org/${org.slug}/liste`, { metodo: 'POST', dati: v })));
   const col = useDati(['jazzasso', 'jazzdonor'].includes(m.v.fonte) ? `/org/${org.slug}/collegamenti` : null, [m.v.fonte]);
@@ -39,10 +39,10 @@ function NuovaLista({ fatto }) {
   const conti = (conn.dati || []).filter(c => c.tipo.startsWith('google:'));
   return (
     <form className="modulo" onSubmit={m.manda}>
-      <Campo etichetta="Nome della lista"><input {...m.campo('nome', { required: true, maxLength: 100, placeholder: 'Soci e amici' })} /></Campo>
+      <Campo etichetta="Nome della lista" aiuto="Per esempio: soci e amici."><input {...m.campo('nome', { required: true, maxLength: 100 })} /></Campo>
       <fieldset className="scelte"><legend className="campo__etichetta">Da dove arrivano i contatti</legend>
         {Object.entries(FONTI).map(([k, [logo, nome, aiuto]]) => <label key={k} className="scelta"><input type="radio" checked={m.v.fonte === k} onChange={() => m.cambia('fonte', k)} />
-          <span><Logo di={logo} muto /><strong>{nome}</strong><span className="tabella__meta">{aiuto}</span></span></label>)}</fieldset>
+          <span className="fonte"><Logo di={logo} muto /><span><strong>{nome}</strong><span className="tabella__meta">{aiuto}</span></span></span></label>)}</fieldset>
       {['jazzasso', 'jazzdonor'].includes(m.v.fonte) && (col.dati?.length ? <Campo etichetta="App collegata"><select {...m.campo('collegamento_id', { required: true })}><option value="">Scegli…</option>{col.dati.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></Campo>
         : <p className="tabella__meta">Collega prima l'app in <Link a="/impostazioni?sezione=app">Impostazioni, App Jazz collegate</Link>, con una chiave creata lì per l'uso «rubrica».</p>)}
       {m.v.fonte === 'jazzasso' && <Campo etichetta="Consenso"><select {...m.campo('consenso')}><option value="newsletter">Newsletter</option><option value="comunicazioni">Comunicazioni</option></select></Campo>}
@@ -51,7 +51,7 @@ function NuovaLista({ fatto }) {
         <Campo etichetta="Link del foglio" aiuto="Colonne: email, nome, consenso dato il, fonte."><input type="url" {...m.campo('link', { required: true })} /></Campo></div>
         : <p className="tabella__meta">Collega prima un account Google in <Link a="/impostazioni?sezione=collegamenti">Impostazioni, Collegamenti</Link>.</p>)}
       <Errore testo={m.errore} />
-      <div className="modulo__azioni"><Invia attesa={m.attesa}>Crea la lista</Invia></div>
+      <div className="modulo__azioni"><Invia attesa={m.attesa}>Crea la lista</Invia><button type="button" className="btn btn--testo" onClick={annulla}>Annulla</button></div>
     </form>);
 }
 
@@ -76,7 +76,7 @@ function Lista({ l, ricarica }) {
           {['file', 'mano'].includes(l.fonte) && <label className="btn">Importa un file<input type="file" hidden accept=".csv,.xlsx,.ods" onChange={e => { e.target.files[0] && guarda(e.target.files[0]); e.target.value = ''; }} /></label>}
           <button type="button" className="btn btn--testo btn--pericolo" onClick={togli}>Cancella la lista</button></div>}</div>
       {l.fonte === 'modulo' && <div className="utenti-link"><input readOnly value={modulo} onFocus={e => e.target.select()} aria-label="Indirizzo del modulo" />
-        <button type="button" className="btn" onClick={() => navigator.clipboard.writeText(modulo)}>Copia</button><a className="btn btn--testo" href={modulo} target="_blank" rel="noreferrer">Apri</a></div>}
+        <Copia testo={modulo} /><a className="btn btn--testo" href={modulo} target="_blank" rel="noreferrer">Apri</a></div>}
       {esito && <p className="nastro" role="status">{esito}</p>}
       <Errore testo={errore} />
       {anteprima && <div className="avviso">
@@ -87,7 +87,7 @@ function Lista({ l, ricarica }) {
         <Campo etichetta="Email"><input {...m.campo('email', { type: 'email', required: true })} /></Campo>
         <Campo etichetta="Nome"><input {...m.campo('nome', { maxLength: 200 })} /></Campo>
         <Campo etichetta="Consenso dato il" aiuto="Vuoto: riceve la richiesta di conferma."><input type="date" {...m.campo('consenso_data')} /></Campo>
-        <Campo etichetta="Come"><input {...m.campo('consenso_fonte', { maxLength: 200, placeholder: 'modulo cartaceo, evento…' })} /></Campo>
+        <Campo etichetta="Come" aiuto="Per esempio: modulo cartaceo, evento."><input {...m.campo('consenso_fonte', { maxLength: 200 })} /></Campo>
         <Invia attesa={m.attesa}>Aggiungi</Invia><Errore testo={m.errore} /></form>}
       <Stati stato={k} vuoto={<p>Nessun contatto in questa lista.</p>}>{lista =>
         <table className="tabella">

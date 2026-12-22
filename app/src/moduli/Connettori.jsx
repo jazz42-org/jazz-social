@@ -32,7 +32,7 @@ function Voce({ logo, titolo, collegato, dettaglio, togli, children, admin }) {
   return (
     <li className="connettore">
       <div className="connettore__testa"><Logo di={logo} /><strong>{titolo}</strong>
-        {collegato ? <span className="tag tag--fatto">Collegato</span> : <span className="tag">{children ? 'Da collegare' : 'In arrivo'}</span>}
+        {collegato ? <span className="tag tag--fatto">Collegato</span> : <span className="tag tag--grigio">{children ? 'Da collegare' : 'In arrivo'}</span>}
         {dettaglio && <span className="tabella__meta">{dettaglio}</span>}
         {admin && <span className="connettore__azioni">{collegato ? <button type="button" className="btn btn--piccolo btn--testo" onClick={togli}>Scollega</button>
           : children && <button type="button" className="btn btn--piccolo" aria-expanded={aperta} onClick={() => setAperta(!aperta)}>{aperta ? 'Chiudi' : 'Collega'}</button>}</span>}
@@ -94,18 +94,18 @@ function Social({ c, admin }) {
   const togli = async () => { if (!confirm('Scollegare Postiz? I post programmati restano in Postiz.')) return; await api(`/org/${org.slug}/connettori/postiz`, { metodo: 'DELETE' }); c.ricarica(); };
   return (<>
     <h3>Social</h3>
-    <p className="tabella__meta">I post partono da Postiz, installato accanto a JazzSocial. In Postiz crea il tuo account, poi copia la chiave da Settings, Agents / Dev, API Key.</p>
+    <p className="tabella__meta">I post partono da Postiz, installato accanto a JazzSocial. Per collegarlo: in Postiz apri Settings, poi Agents / Dev, e copia la chiave (in Postiz si chiama API Key: Postiz è in inglese).</p>
     <ul className="connettori">
-      <Voce logo="jazz" titolo="Postiz" admin={admin} collegato={!!pz} dettaglio={pz ? `chiave ${pz.fine}` : 'la API Key di Postiz'} togli={togli}>
-        <Collega tipo="postiz" fatto={c.ricarica} campi={[['chiave', 'API Key di Postiz', 'segreto']]} />
+      <Voce logo="postiz" titolo="Postiz" admin={admin} collegato={!!pz} dettaglio={pz ? `chiave ${pz.fine}` : 'la chiave di Postiz'} togli={togli}>
+        <Collega tipo="postiz" fatto={c.ricarica} campi={[['chiave', 'Chiave di Postiz', 'segreto']]} />
       </Voce>
       {pz && SOCIAL.map(([k, nome, nota]) => {
         const x = (canali.dati || []).filter(i => i.tipo === k || (k === 'instagram' && i.tipo === 'instagram-standalone'));
         return <li key={k} className="connettore"><div className="connettore__testa"><Logo di={k} /><strong>{nome}</strong>
-          {x.length ? (x.some(i => i.da_ricollegare) ? <span className="tag tag--giallo">Da controllare</span> : <span className="tag tag--fatto">Collegato</span>) : <span className="tag">Da collegare</span>}
+          {x.length ? (x.some(i => i.da_ricollegare) ? <span className="tag tag--rosso">Da controllare</span> : <span className="tag tag--fatto">Collegato</span>) : <span className="tag tag--grigio">Da collegare</span>}
           <span className="tabella__meta">{x.length ? `${x.length} account` : nota}</span>
-          {admin && <span className="connettore__azioni"><button type="button" className="btn btn--piccolo" onClick={() => collega(k)}>{x.length ? 'Aggiungi un account' : 'Collega'}</button></span>}</div>
-          {x.length > 0 && <ul className="connettore__account">{x.map(i => <li key={i.id}>{i.nome}{i.da_ricollegare && <> <span className="tag tag--giallo">Da ricollegare</span></>}{!i.attivo && <> <span className="tag">Spento in Postiz</span></>}</li>)}</ul>}</li>;
+          {admin && <span className="connettore__azioni"><button type="button" className="btn btn--piccolo" onClick={() => collega(k)}>{x.some(i => i.da_ricollegare) ? 'Ricollega' : x.length ? 'Aggiungi un account' : 'Collega'}</button></span>}</div>
+          {x.length > 0 && <ul className="connettore__account">{x.map(i => <li key={i.id}>{i.nome}{i.da_ricollegare && <> <span className="tag tag--rosso">Da ricollegare</span></>}{!i.attivo && <> <span className="tag">Spento in Postiz</span></>}</li>)}</ul>}</li>;
       })}
     </ul>
     {pz && <p className="tabella__meta">Il collegamento si apre in Postiz in una scheda nuova. Fatto lì, torna qui: <button type="button" className="btn btn--piccolo btn--testo" onClick={canali.ricarica}>aggiorna</button></p>}
