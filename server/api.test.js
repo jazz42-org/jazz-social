@@ -68,6 +68,12 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0
 const domani = new Date(Date.now() + 864e5).toISOString().slice(0, 10) + 'T10:00';
 
 test('JazzSocial dall\'inizio alla fine, con servizi finti', async t => {
+  await t.test('sicurezza: da fuori il primo account chiede il codice, anche con intestazioni finte', async () => {
+    const primo = h => fetch(base + '/api/auth/primo', { method: 'POST', headers: { 'content-type': 'application/json', ...h }, body: JSON.stringify({ nome: 'X', email: 'x@example.com', password: 'una-password-lunga' }) });
+    assert.equal((await primo({ 'x-forwarded-for': '203.0.113.9' })).status, 403, 'dietro un proxy serve il codice');
+    assert.equal((await primo({ 'x-forwarded-for': '203.0.113.9', 'x-jazz-locale': '1', host: 'localhost' })).status, 403, 'le intestazioni interne mandate dal client non contano');
+    assert.equal((await primo({ origin: 'https://sito-cattivo.example' })).status, 403, 'una richiesta da un altro sito non passa');
+  });
   let o, S;
   await t.test('primo account ed ente', async () => {
     assert.equal((await api('POST', '/api/auth/primo', { nome: 'Persona Finta', email: 'admin@example.com', password: 'una-password-lunga' })).stato, 200);

@@ -84,7 +84,7 @@ async function chiediA(chiavi, spec, { sistema = '', testo }) {
   if (!d) throw errore(503, `Manca la chiave per usare ${spec}.`);
   const q = RICHIESTA[f]({ ...d, m, sistema, testo });
   for (let tentativo = 0; tentativo < 2; tentativo++) {
-    const r = await fetch(q.url, { method: 'POST', signal: AbortSignal.timeout(60_000), headers: { 'content-type': 'application/json', ...q.headers }, body: JSON.stringify(q.body) });
+    const r = await fetch(q.url, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(60_000), headers: { 'content-type': 'application/json', ...q.headers }, body: JSON.stringify(q.body) });
     if (r.status === 429 || r.status >= 500) { await r.body?.cancel(); await new Promise(ok => setTimeout(ok, 2000 * (tentativo + 1))); continue; }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw errore(502, `${FORNITORI[f]}: ${j.error?.message || r.status}`);

@@ -71,10 +71,11 @@ const TIPI = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 const ASSETS = {
   async fetch(req) {
     const u = new URL(req.url), p = path.join(DIST, decodeURIComponent(u.pathname));
-    const file = p.startsWith(DIST) && fs.existsSync(p) && fs.statSync(p).isFile() ? p : path.join(DIST, 'index.html');
+    const file = p.startsWith(DIST + path.sep) && fs.existsSync(p) && fs.statSync(p).isFile() ? p : path.join(DIST, 'index.html');
     if (!fs.existsSync(file)) return new Response('Interfaccia non costruita: esegui npm run build.', { status: 503 });
     const lunga = file.includes(`${path.sep}assets${path.sep}`);
-    return new Response(fs.readFileSync(file), { headers: { 'content-type': TIPI[path.extname(file)] || 'application/octet-stream', 'cache-control': lunga ? 'public, max-age=31536000, immutable' : 'no-cache' } });
+    const csp = file.endsWith('.html') ? { 'content-security-policy': "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" } : {};
+    return new Response(fs.readFileSync(file), { headers: { 'content-type': TIPI[path.extname(file)] || 'application/octet-stream', 'cache-control': lunga ? 'public, max-age=31536000, immutable' : 'no-cache', ...csp } });
   },
 };
 
@@ -92,6 +93,12 @@ export function servi(env) {
       const host = req.headers.host || 'localhost';
       const proto = base?.protocol.replace(':', '') || (req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http');
       const metodo = req.method || 'GET';
+      // L'IP e "questo computer" li decide il server, mai il client: si tolgono le intestazioni interne che arrivano da fuori.
+      // L'IP è l'ultimo di X-Forwarded-For, quello scritto dal proxy (Traefik, Caddy). shortcut: con due proxy in fila è l'IP del primo proxy; allora leggere un'intestazione dedicata.
+      const sock = req.socket.remoteAddress || '', xff = req.headers['x-forwarded-for'];
+      delete req.headers['x-jazz-ip']; delete req.headers['x-jazz-locale'];
+      req.headers['x-jazz-ip'] = xff ? String(xff).split(',').pop().trim() : sock;
+      if (!xff && /^(127\.|::1$|::ffff:127\.)/.test(sock)) req.headers['x-jazz-locale'] = '1';
       const r = new Request(`${proto}://${host}${req.url}`, { method: metodo, headers: req.headers, ...(metodo !== 'GET' && metodo !== 'HEAD' && { body: Readable.toWeb(req), duplex: 'half' }) });
       const risposta = await app.fetch(r, env, { waitUntil: p => p.catch(e => console.error(e)) });
       const intestazioni = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'x-frame-options': 'DENY' };

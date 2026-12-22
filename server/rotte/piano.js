@@ -211,7 +211,7 @@ export async function giroEsiti(env) {
         const dal = new Date(Date.parse(c.esterno.dal) - 864e5).toISOString(), al = new Date(Date.parse(c.esterno.dal) + 2 * 864e5).toISOString();
         const j = await postiz(env, pz.chiave, 'GET', `/posts?startDate=${encodeURIComponent(dal)}&endDate=${encodeURIComponent(al)}`);
         const miei = (j.posts || j || []).filter(x => c.esterno.postiz.some(y => y.id === x.id));
-        if (miei.length && miei.every(x => x.state === 'PUBLISHED')) { stato = 'pubblicato'; esito = { link: miei.map(x => x.releaseURL).filter(Boolean) }; }
+        if (miei.length && miei.every(x => x.state === 'PUBLISHED')) { stato = 'pubblicato'; esito = { link: miei.map(x => x.releaseURL).filter(l => /^https?:\/\//.test(l || '')) }; }
         const male = miei.find(x => x.state === 'ERROR');
         if (male) { stato = 'errore'; errore = String(male.error || 'Il social ha rifiutato il post: apri Postiz per il dettaglio.').slice(0, 500); }
       }

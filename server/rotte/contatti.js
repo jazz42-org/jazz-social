@@ -190,7 +190,7 @@ rotta('POST', '/api/iscriviti/:lid', 'pubblico', async ({ env, db, p, corpo, req
   const l = await modulo(db, p.lid), email = String(corpo.email || '').trim().toLowerCase();
   if (!emailValida(email) || email.length > 200) throw new Errore('Email non valida.');
   if (corpo.consenso !== true) throw new Errore('Serve la spunta sul consenso.');
-  const ip = 'iscriviti:' + (req.headers.get('x-forwarded-for') || '').split(',')[0].trim(), ora = Date.now();
+  const ip = 'iscriviti:' + (req.headers.get('x-jazz-ip') || ''), ora = Date.now();
   if ((await db.prepare('SELECT count(*) AS n FROM tentativi WHERE chiave = ? AND quando > ?').bind(ip, ora - 36e5).first()).n >= 5) throw new Errore('Troppe iscrizioni da qui: riprova tra un\'ora.', 429);
   await db.prepare('INSERT INTO tentativi (chiave, quando) VALUES (?, ?)').bind(ip, ora).run();
   const org = { id: l.org_id, slug: l.slug, nome: l.ente };

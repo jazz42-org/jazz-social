@@ -31,7 +31,7 @@ async function daCollegate(env, db, org, q) {
   return r.flat();
 }
 
-rotta('POST', '/api/org/:slug/brain/chiedi', 'org', async ({ env, db, org, corpo }) => {
+rotta('POST', '/api/org/:slug/brain/chiedi', 'scrive', async ({ env, db, org, corpo }) => {
   const domanda = testo(corpo.domanda, 'domanda', { obbligatorio: true, max: 1000 });
   const fonti = [...migliori(await testiDi(db, org.id), domanda, 8).map(p => ({ id: p.id, nome: p.nome, ambito: p.ambito, testo: p.testo })), ...await daCollegate(env, db, org, domanda)];
   if (!fonti.length) return { risposta: null, fonti: [], nota: 'Nessun documento parla di questo. Carica in Memoria documenti con il loro testo: presentazione, progetti, comunicati.' };

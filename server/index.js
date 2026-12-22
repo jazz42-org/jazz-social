@@ -19,6 +19,9 @@ async function api(req, env) {
   if (!r) return json({ errore: 'Pagina non trovata.' }, 404);
   const p = url.pathname.match(r.re).groups || {};
   const ctx = { req, env, db, url, p, corpo: {} };
+  // Chi cambia dati da un browser deve venire da questo stesso sito (Origin uguale all'Host), anche con SameSite=Lax e JSON.
+  const origine = req.headers.get('origin');
+  if (req.method !== 'GET' && req.method !== 'HEAD' && origine && origine !== url.origin) return json({ errore: 'Richiesta da un altro sito: rifiutata.' }, 403);
   // Chi scrive manda JSON: un modulo di un altro sito non può farlo senza permesso (difesa CSRF insieme a SameSite=Lax).
   if (r.file) {
     // I file arrivano grezzi, con il nome in un'intestazione che un modulo di un altro sito non può aggiungere (difesa CSRF).

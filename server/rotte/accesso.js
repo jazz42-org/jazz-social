@@ -3,23 +3,24 @@ import { Errore, json, testo, scelta, id, rotta } from '../http.js';
 import * as auth from '../auth.js';
 
 // Il primo account, fuori da questo computer, chiede il SEGRETO dell'installazione: chi trova il sito appena pubblicato non diventa amministratore.
-const locale = url => ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-rotta('GET', '/api/auth/io', 'pubblico', async ({ db, utente, url }) => {
+// "Questo computer" = connessione da 127.0.0.1 senza proxy (lo dice node.mjs, non il client) e indirizzo localhost (contro il DNS rebinding).
+const locale = (url, req) => req.headers.get('x-jazz-locale') === '1' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+rotta('GET', '/api/auth/io', 'pubblico', async ({ db, utente, url, req }) => {
   const { n } = await db.prepare('SELECT count(*) AS n FROM utenti').first();
-  return { utente, primo: n === 0, ...(n === 0 && !locale(url) && { codice: true }) };
+  return { utente, primo: n === 0, ...(n === 0 && !locale(url, req) && { codice: true }) };
 });
 const entra = async (ctx, utenteId, resta) => {
   const s = await auth.nuovaSessione(ctx.db, utenteId, resta);
   return json({ ok: true }, 200, { 'set-cookie': auth.cookie(s.token, s.maxAge, ctx.url.protocol === 'https:') });
 };
 rotta('POST', '/api/auth/primo', 'pubblico', async ctx => {
-  if (!locale(ctx.url)) {
+  if (!locale(ctx.url, ctx.req)) {
     if (!ctx.env.SEGRETO) throw new Errore('Prima imposta SEGRETO nel file .env (vedi README).', 503);
     if (!await auth.uguali(ctx.corpo.codice, ctx.env.SEGRETO)) throw new Errore('Codice di installazione sbagliato: è il SEGRETO del file .env.', 403);
   }
   return entra(ctx, await auth.primoUtente(ctx.db, ctx.corpo), true);
 });
-rotta('POST', '/api/auth/entra', 'pubblico', async ctx => entra(ctx, await auth.accedi(ctx.db, ctx.corpo.email, ctx.corpo.password, ctx.req.headers.get('x-forwarded-for') || ''), !!ctx.corpo.resta));
+rotta('POST', '/api/auth/entra', 'pubblico', async ctx => entra(ctx, await auth.accedi(ctx.db, ctx.corpo.email, ctx.corpo.password, ctx.req.headers.get('x-jazz-ip') || ''), !!ctx.corpo.resta));
 rotta('POST', '/api/auth/invito', 'pubblico', async ctx => entra(ctx, await auth.accettaInvito(ctx.db, ctx.corpo), false));
 rotta('POST', '/api/auth/esci', 'pubblico', async ctx => {
   const t = auth.leggiCookie(ctx.req);

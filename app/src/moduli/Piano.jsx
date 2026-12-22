@@ -208,7 +208,7 @@ function Modulo({ c, iniziali, ricarica, chiudi, creato, guardia }) {
       {c && <aside className="scheda-post__lato" aria-label="Stato e azioni">
         <p><Stato s={c.stato} /></p>
         {c.errore && <p className="errore-campo">{c.errore}</p>}
-        {c.esito?.link?.map(l => <p key={l}><a href={l} target="_blank" rel="noreferrer">Vedi il post pubblicato</a></p>)}
+        {c.esito?.link?.filter(l => /^https?:\/\//.test(l)).map(l => <p key={l}><a href={l} target="_blank" rel="noreferrer">Vedi il post pubblicato</a></p>)}
         {c.esito?.inviate != null && <p className="tabella__meta">Inviata a {c.esito.inviate} persone.</p>}
         {c.mandato_nome && c.stato === 'approvare' && <p className="tabella__meta">Mandato in approvazione da {c.mandato_nome}.</p>}
         {c.approvato_nome && ['programmato', 'pubblicato', 'errore'].includes(c.stato) && <p className="tabella__meta">Approvato da {c.approvato_nome}.</p>}
