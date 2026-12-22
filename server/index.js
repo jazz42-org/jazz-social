@@ -17,7 +17,9 @@ const MAX_JSON = 2 * 1024 * 1024; // basta per il testo più lungo di un PDF (30
 async function leggiCorpo(req, max) {
   if (!req.body) return new Uint8Array();
   const pezzi = []; let n = 0;
-  for await (const p of req.body) { n += p.length; if (n > max) { await req.body.cancel?.().catch(() => {}); return null; } pezzi.push(p); }
+  // Oltre il massimo si smette di leggere senza chiudere a forza la connessione: la chiude node.mjs dopo la risposta.
+  const r = req.body.getReader();
+  for (let x = await r.read(); !x.done; x = await r.read()) { n += x.value.length; if (n > max) { r.releaseLock(); return null; } pezzi.push(x.value); }
   const tutto = new Uint8Array(n); let i = 0; for (const p of pezzi) { tutto.set(p, i); i += p.length; }
   return tutto;
 }

@@ -109,6 +109,8 @@ export function servi(env) {
       risposta.headers.forEach((v, k) => { if (k !== 'set-cookie') intestazioni[k] = v; });
       const cookie = risposta.headers.getSetCookie?.() || [];
       if (cookie.length) intestazioni['set-cookie'] = cookie;
+      // Corpo rifiutato a metà (troppo grande): il resto si scarta senza tenerlo in memoria, così il client legge la risposta e la connessione resta sana. Il limite di tempo lo dà requestTimeout di Node.
+      if (!req.complete) req.resume();
       res.writeHead(risposta.status, intestazioni);
       if (risposta.body && metodo !== 'HEAD') Readable.fromWeb(risposta.body).pipe(res); else res.end();
     } catch (e) {

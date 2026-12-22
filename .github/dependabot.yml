@@ -1,4 +1,6 @@
 # Avvisi e proposte di aggiornamento (pull request): si leggono come i contributi esterni, si uniscono solo dopo test e note di rilascio.
+# Per le immagini Docker solo aggiornamenti minori: un salto di versione grande (Postgres 16 → 18, Elasticsearch 7 → 9) può rendere illeggibili i dati
+# o rompere Postiz e Temporal, e si fa a mano seguendo le loro guide.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -8,9 +10,15 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule: { interval: monthly }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker-compose
     directory: /
     schedule: { interval: monthly }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
