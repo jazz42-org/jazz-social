@@ -1,3 +1,4 @@
+import { useId } from 'react';
 // Loghi dei servizi, disegnati qui (niente file di terzi): 24x24, con il nome nel <title>. Come Loghi.jsx di JazzAsso.
 // I disegni sono stringhe SVG fisse scritte in questo file: nessun dato arriva da fuori.
 const S = ({ children, titolo, ...p }) => <svg viewBox="0 0 24 24" width="20" height="20" role="img" aria-label={titolo} {...p}><title>{titolo}</title>{children}</svg>;
@@ -31,4 +32,12 @@ export const LOGHI = {
 };
 LOGHI["linkedin-page"] = LOGHI.linkedin; LOGHI["instagram-standalone"] = LOGHI.instagram;
 // muto: accanto al nome scritto il logo è solo decorazione, così il lettore di schermo non ripete il nome.
-export const Logo = ({ di, muto }) => <span className="logo-canale" aria-hidden={muto || undefined}>{LOGHI[di] || LOGHI.jazz}</span>;
+const ALIAS = { 'linkedin-page': 'linkedin', 'instagram-standalone': 'instagram' };
+// I disegni con un gradiente lo chiamano per nome: ogni copia ha il suo, perché un riferimento a una copia nascosta (il calendario su telefono) non si disegna.
+export function Logo({ di, muto }) {
+  const uid = useId().replace(/[^\w]/g, ''), d = DISEGNI[ALIAS[di] || di];
+  const svg = d && d[1].includes('url(#')
+    ? <svg viewBox="0 0 24 24" width="20" height="20" role="img" aria-label={d[0]} dangerouslySetInnerHTML={{ __html: `<title>${d[0]}</title>${d[1].replace(/id="(\w+)"/g, `id="$1${uid}"`).replace(/url\(#(\w+)\)/g, `url(#$1${uid})`)}` }} />
+    : LOGHI[di] || LOGHI.jazz;
+  return <span className="logo-canale" aria-hidden={muto || undefined}>{svg}</span>;
+}
