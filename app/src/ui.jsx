@@ -82,8 +82,8 @@ export function Testata({ titolo, sotto, azioni }) {
 const OrgCtx = createContext(null);
 export function OrgProvider({ children }) {
   const elenco = useDati('/org');
-  const [attiva, setAttiva] = useState(() => localStorage.getItem('ja-org') || '');
-  const scegli = s => { localStorage.setItem('ja-org', s || ''); setAttiva(s || ''); };
+  const [attiva, setAttiva] = useState(() => localStorage.getItem('jsoc-org') || '');
+  const scegli = s => { localStorage.setItem('jsoc-org', s || ''); setAttiva(s || ''); };
   const org = elenco.dati?.find(o => o.slug === attiva) || elenco.dati?.[0] || null;
   return <OrgCtx.Provider value={{ org, elenco, scegli }}>{children}</OrgCtx.Provider>;
 }

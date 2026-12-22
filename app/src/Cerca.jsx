@@ -1,4 +1,4 @@
-// Cerca ovunque, come in JazzGrant: Ctrl K o il pulsante nella barra. Trova sezioni, persone, verbali, documenti, cariche e scadenze in tutti gli enti.
+// Cerca ovunque, come in JazzGrant: Ctrl K o il pulsante nella barra. Trova sezioni, post, newsletter, immagini, documenti e contatti in tutte le organizzazioni.
 import { useEffect, useState } from 'react';
 import { vai } from './router.jsx';
 import { api } from './api.js';

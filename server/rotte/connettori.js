@@ -97,7 +97,7 @@ rotta('POST', '/api/org/:slug/google/collega', 'admin', async ({ env, db, org, u
   return { url: `https://accounts.google.com/o/oauth2/v2/auth?${q}` };
 });
 rotta('GET', '/api/google/ritorno', 'utente', async ({ env, db, url, utente }) => {
-  const torna = esito => new Response(null, { status: 302, headers: { location: `/impostazioni?google=${esito}` } });
+  const torna = esito => new Response(null, { status: 302, headers: { location: `/impostazioni?sezione=collegamenti&google=${esito}` } });
   const s = await db.prepare("DELETE FROM stati_oauth WHERE hash = ? AND utente_id = ? AND scade > datetime('now') RETURNING org_id").bind(await auth.sha(url.searchParams.get('state') || ''), utente.id).first();
   if (!s || !url.searchParams.get('code')) return torna('annullato');
   const t = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ code: url.searchParams.get('code'), client_id: env.GOOGLE_ID, client_secret: env.GOOGLE_SEGRETO, redirect_uri: ritornoGoogle(url), grant_type: 'authorization_code' }) }).then(r => r.json());
@@ -151,3 +151,16 @@ export async function leggiFoglio(env, db, orgId, conto, link) {
   if (!r.ok) throw new Errore('Google non ha dato il foglio: riprova.', 502);
   return r.text();
 }
+
+// Canali social: si collegano in Postiz (OAuth dei social). JazzSocial chiede il link e mostra cosa è collegato.
+const CANALI_POSTIZ = ['facebook', 'instagram', 'instagram-standalone', 'linkedin', 'linkedin-page', 'x', 'tiktok'];
+rotta('GET', '/api/org/:slug/postiz/canali', 'org', async ({ env, db, org }) => {
+  const pz = await leggiConnettore(env, db, org.id, 'postiz');
+  if (!pz) return [];
+  return (await postiz(env, pz.chiave, 'GET', '/integrations')).map(i => ({ id: i.id, nome: i.name, tipo: i.identifier, attivo: !i.disabled, da_ricollegare: !!i.reconnectSuggested }));
+});
+rotta('POST', '/api/org/:slug/postiz/collega', 'admin', async ({ env, db, org, corpo }) => {
+  const pz = await leggiConnettore(env, db, org.id, 'postiz');
+  if (!pz) throw new Errore('Collega prima Postiz con la sua chiave.', 409);
+  return { url: (await postiz(env, pz.chiave, 'POST', '/integrations/connect', { integration: scelta(corpo.canale, CANALI_POSTIZ, 'Canale') })).url };
+});

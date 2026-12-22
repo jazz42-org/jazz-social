@@ -1,4 +1,4 @@
-// Impostazioni, Connettori e AI: chiavi dei fornitori AI, Google (Gmail, Drive, Calendar), Telegram, WhatsApp.
+// Impostazioni, Collegamenti e AI: chiavi AI, Google (Drive e Sheets), Postiz e i canali social, strumenti di grafica.
 // I segreti vanno al server e lì restano cifrati: qui si vede solo cosa è collegato.
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
@@ -32,7 +32,7 @@ function Voce({ logo, titolo, collegato, dettaglio, togli, children, admin }) {
   return (
     <li className="connettore">
       <div className="connettore__testa"><Logo di={logo} /><strong>{titolo}</strong>
-        {collegato ? <span className="tag tag--verde">Collegato</span> : <span className="tag">Da collegare</span>}
+        {collegato ? <span className="tag tag--fatto">Collegato</span> : <span className="tag">{children ? 'Da collegare' : 'In arrivo'}</span>}
         {dettaglio && <span className="tabella__meta">{dettaglio}</span>}
         {admin && <span className="connettore__azioni">{collegato ? <button type="button" className="btn btn--piccolo btn--testo" onClick={togli}>Scollega</button>
           : children && <button type="button" className="btn btn--piccolo" aria-expanded={aperta} onClick={() => setAperta(!aperta)}>{aperta ? 'Chiudi' : 'Collega'}</button>}</span>}
@@ -44,7 +44,7 @@ function Voce({ logo, titolo, collegato, dettaglio, togli, children, admin }) {
 function SceltaModello({ c }) {
   const { org } = useOrg();
   const ai = useDati(`/org/${org.slug}/ai`, [c.dati?.length]);
-  const [richiesta, setRichiesta] = useState('Un avviso breve per i soci: assemblea ordinaria per approvare il rendiconto.'), [bozza, setBozza] = useState(''), [errore, setErrore] = useState(''), [attesa, setAttesa] = useState(false);
+  const [richiesta, setRichiesta] = useState('Un post breve per invitare alla festa di primavera della nostra associazione.'), [bozza, setBozza] = useState(''), [errore, setErrore] = useState(''), [attesa, setAttesa] = useState(false);
   if (!ai.dati?.modelli.length) return <p className="tabella__meta">Collega almeno un fornitore AI per scegliere il modello e scrivere bozze.</p>;
   const scegli = async m => { await api(`/org/${org.slug}/ai`, { metodo: 'PUT', dati: { modello: m } }); ai.ricarica(); };
   const prova = async () => { setErrore(''); setAttesa(true); try { setBozza((await api(`/org/${org.slug}/ai/bozza`, { metodo: 'POST', dati: { richiesta } })).testo); } catch (x) { setErrore(x.message); } finally { setAttesa(false); } };
@@ -62,63 +62,90 @@ function SceltaModello({ c }) {
     </div>);
 }
 
+export function SceltaAi() {
+  const { org } = useOrg();
+  const admin = useIo()?.ruolo === 'admin';
+  const c = useDati(`/org/${org.slug}/connettori`, [org.slug]);
+  const di = t => (c.dati || []).find(x => x.tipo === t);
+  const togli = async t => { if (!confirm('Scollegare? La chiave viene cancellata.')) return; await api(`/org/${org.slug}/connettori/${t}`, { metodo: 'DELETE' }); c.ricarica(); };
+  return (
+    <section className="foglio modulo"><h2 className="sezione__titolo">AI</h2>
+      <p className="tabella__meta">Scrive i post, propone il piano del mese, risponde dalla Memoria. Ogni organizzazione usa le sue chiavi, pagate da lei al fornitore.</p>
+      <ul className="connettori">{AI.map(([f, nome, dove]) => {
+        const x = di('ai_' + f);
+        return <Voce key={f} logo={{ claude: 'claude', openai: 'openai', gemini: 'gemini' }[f] || 'ai'} titolo={nome} admin={admin} collegato={!!x} dettaglio={x ? (x.url ? `${x.modello} su ${x.url}` : `chiave ${x.fine}${x.gratuita ? ', piano gratuito' : ''}`) : dove} togli={() => togli('ai_' + f)}>
+          <Collega tipo={'ai_' + f} fatto={c.ricarica} campi={f === 'altro' ? [['url', 'Indirizzo (https://…/v1)'], ['modello', 'Nome del modello'], ['chiave', 'Chiave, se serve', 'segreto']]
+            : [['chiave', 'Chiave', 'segreto'], ...(f === 'gemini' ? [['gratuita', 'È una chiave del piano gratuito', 'spunta']] : [])]}
+            aiuto={f === 'gemini' ? 'Nell\x27Unione europea il piano gratuito di Gemini non vale per le app: serve il piano a pagamento.' : null} />
+        </Voce>; })}</ul>
+      <SceltaModello c={c} />
+    </section>);
+}
+
+// Canali social: si collegano in Postiz con il loro accesso; qui si vede lo stato e si apre il collegamento.
+const SOCIAL = [['facebook', 'Facebook', 'Pagina Facebook'], ['instagram', 'Instagram', 'Account professionale, collegato alla pagina Facebook'], ['linkedin', 'LinkedIn, profilo', 'Pubblica come persona'],
+  ['linkedin-page', 'LinkedIn, pagina', 'Serve l\x27accesso approvato da LinkedIn'], ['x', 'X', 'A pagamento: X fa pagare ogni post al proprietario dell\x27app'], ['tiktok', 'TikTok', 'I post restano privati finché TikTok non approva l\x27app']];
+function Social({ c, admin }) {
+  const { org } = useOrg();
+  const pz = c.dati?.find(x => x.tipo === 'postiz');
+  const canali = useDati(pz ? `/org/${org.slug}/postiz/canali` : null, [!!pz]);
+  const [errore, setErrore] = useState('');
+  const collega = async k => { setErrore(''); try { open((await api(`/org/${org.slug}/postiz/collega`, { metodo: 'POST', dati: { canale: k } })).url, '_blank', 'noopener'); } catch (e) { setErrore(e.message); } };
+  const togli = async () => { if (!confirm('Scollegare Postiz? I post programmati restano in Postiz.')) return; await api(`/org/${org.slug}/connettori/postiz`, { metodo: 'DELETE' }); c.ricarica(); };
+  return (<>
+    <h3>Social</h3>
+    <p className="tabella__meta">I post partono da Postiz, installato accanto a JazzSocial. In Postiz crea l'organizzazione, poi copia la chiave da Impostazioni, Public API.</p>
+    <ul className="connettori">
+      <Voce logo="jazz" titolo="Postiz" admin={admin} collegato={!!pz} dettaglio={pz ? `chiave ${pz.fine}` : 'la chiave della Public API'} togli={togli}>
+        <Collega tipo="postiz" fatto={c.ricarica} campi={[['chiave', 'Chiave della Public API', 'segreto']]} />
+      </Voce>
+      {pz && SOCIAL.map(([k, nome, nota]) => {
+        const x = (canali.dati || []).filter(i => i.tipo === k || (k === 'instagram' && i.tipo === 'instagram-standalone'));
+        return <li key={k} className="connettore"><div className="connettore__testa"><Logo di={k} /><strong>{nome}</strong>
+          {x.length ? (x.some(i => i.da_ricollegare) ? <span className="tag tag--giallo">Da controllare</span> : <span className="tag tag--fatto">Collegato</span>) : <span className="tag">Da collegare</span>}
+          <span className="tabella__meta">{x.length ? x.map(i => i.nome).join(', ') : nota}</span>
+          {admin && <span className="connettore__azioni"><button type="button" className="btn btn--piccolo" onClick={() => collega(k)}>{x.length ? 'Ricollega' : 'Collega'}</button></span>}</div></li>;
+      })}
+    </ul>
+    {pz && <p className="tabella__meta">Il collegamento si apre in Postiz in una scheda nuova. Fatto lì, torna qui: <button type="button" className="btn btn--piccolo btn--testo" onClick={canali.ricarica}>aggiorna</button></p>}
+    <Errore testo={errore} />
+  </>);
+}
+
 export default function Connettori() {
   const { org } = useOrg();
   const admin = useIo()?.ruolo === 'admin';
   const { parametri } = usePercorso();
-  const c = useDati(`/org/${org.slug}/connettori`);
+  const c = useDati(`/org/${org.slug}/connettori`, [org.slug]);
   const [errore, setErrore] = useState(''), [esito, setEsito] = useState('');
   const di = t => (c.dati || []).find(x => x.tipo === t);
-  const google = (c.dati || []).filter(x => x.tipo.startsWith('google:')), outlook = (c.dati || []).filter(x => x.tipo.startsWith('outlook:'));
+  const google = (c.dati || []).filter(x => x.tipo.startsWith('google:'));
   const togli = async t => { if (!confirm('Scollegare? Le chiavi vengono cancellate.')) return; await api(`/org/${org.slug}/connettori/${encodeURIComponent(t)}`, { metodo: 'DELETE' }); c.ricarica(); };
   const collegaGoogle = async () => { setErrore(''); try { location.href = (await api(`/org/${org.slug}/google/collega`, { metodo: 'POST' })).url; } catch (x) { setErrore(x.message); } };
-  const collegaOutlook = async () => { setErrore(''); try { location.href = (await api(`/org/${org.slug}/microsoft/collega`, { metodo: 'POST' })).url; } catch (x) { setErrore(x.message); } };
-  const calendario = async conto => { setErrore(''); setEsito('Mando le scadenze…'); try { setEsito(`${(await api(`/org/${org.slug}/google/calendario`, { metodo: 'POST', dati: { conto } })).fatte} scadenze nel calendario di ${conto}.`); } catch (x) { setEsito(''); setErrore(x.message); } };
-  useEffect(() => {
-    const g = parametri.get('google'), o = parametri.get('outlook');
-    if (g) setEsito({ ok: 'Account Google collegato.', annullato: 'Collegamento a Google annullato.', errore: 'Google non ha dato il permesso: riprova.' }[g] || '');
-    if (o) setEsito({ ok: 'Account Outlook collegato.', annullato: 'Collegamento a Outlook annullato.', errore: 'Microsoft non ha dato il permesso: riprova.' }[o] || '');
-  }, []);
-  const tg = di('telegram'), wa = di('whatsapp');
+  useEffect(() => { const g = parametri.get('google'); if (g) setEsito({ ok: 'Account Google collegato.', annullato: 'Collegamento a Google annullato.', errore: 'Google non ha dato il permesso: riprova.' }[g] || ''); }, []);
+  const figma = di('figma'), hf = di('higgsfield');
   return (
     <section className="foglio modulo">
-      <h2 className="sezione__titolo">Connettori e AI</h2>
-      <p className="tabella__meta">Ogni associazione usa i suoi account e le sue chiavi. Le chiavi restano cifrate sul server e non si rivedono più.{!admin && ' Solo l\'amministratore li collega.'}</p>
+      <h2 className="sezione__titolo">Collegamenti</h2>
+      <p className="tabella__meta">Ogni organizzazione usa i suoi account e le sue chiavi. Le chiavi restano cifrate sul server e non si rivedono più.{!admin && ' Solo l\x27amministratore li collega.'} Le chiavi AI sono nella scheda AI.</p>
       {esito && <p className="nastro" role="status">{esito}</p>}
       <Errore testo={errore} />
-      <h3>AI</h3>
-      <ul className="connettori">{AI.map(([f, nome, dove]) => {
-        const x = di('ai_' + f);
-        return <Voce key={f} logo="ai" titolo={nome} admin={admin} collegato={!!x} dettaglio={x ? (x.url ? `${x.modello} su ${x.url}` : `chiave ${x.fine}${x.gratuita ? ', gratuita: non si usa per i dati dei soci' : ''}`) : dove} togli={() => togli('ai_' + f)}>
-          <Collega tipo={'ai_' + f} fatto={c.ricarica} campi={f === 'altro' ? [['url', 'Indirizzo (https://…/v1)'], ['modello', 'Nome del modello'], ['chiave', 'Chiave, se serve', 'segreto']]
-            : [['chiave', 'Chiave', 'segreto'], ...(f === 'gemini' ? [['gratuita', 'È una chiave del piano gratuito', 'spunta']] : [])]}
-            aiuto={f === 'gemini' ? 'Con il piano gratuito Google può usare i testi per migliorare i suoi modelli: JazzAsso allora non la usa per posta e dati dei soci.' : null} />
-        </Voce>; })}</ul>
-      <SceltaModello c={c} />
-      <h3>Google: Gmail, Drive, Calendar</h3>
+      <h3>Posta e documenti</h3>
       <ul className="connettori">
-        {google.map(g => <Voce key={g.tipo} logo="google" titolo={g.email} admin={admin} collegato dettaglio="Gmail nell'inbox, file da Drive, scadenze nel Calendar" togli={() => togli(g.tipo)} />)}
-        {google.map(g => <li key={'c' + g.tipo} className="connettore connettore--azione"><Logo di="calendar" /><span>Scadenze nel Google Calendar di {g.email}</span>
-          <button type="button" className="btn btn--piccolo" onClick={() => calendario(g.email)}>Manda ora</button></li>)}
+        {google.map(g => <Voce key={g.tipo} logo="drive" titolo={g.email} admin={admin} collegato dettaglio="immagini da Drive, liste di contatti da Google Sheets, in sola lettura" togli={() => togli(g.tipo)} />)}
       </ul>
-      {admin && <div className="modulo__azioni"><button type="button" className="btn" onClick={collegaGoogle}><Logo di="google" />{google.length ? 'Collega un altro account Google' : 'Collega un account Google'}</button></div>}
-      <p className="tabella__meta">Più account insieme: per esempio segreteria@ e presidente@. In alternativa al Calendar c'è il link .ics in Scadenze.</p>
-      <h3>Outlook</h3>
+      {admin && <div className="modulo__azioni"><button type="button" className="btn" onClick={collegaGoogle}><Logo di="google" />{google.length ? 'Collega un altro account Google' : 'Collega Google Drive'}</button></div>}
+      <Social c={c} admin={admin} />
+      <h3>Grafica</h3>
       <ul className="connettori">
-        {outlook.map(o => <Voce key={o.tipo} logo="outlook" titolo={o.email} admin={admin} collegato dettaglio="email in arrivo e in uscita nell'inbox" togli={() => togli(o.tipo)} />)}
-      </ul>
-      {admin && <div className="modulo__azioni"><button type="button" className="btn" onClick={collegaOutlook}><Logo di="outlook" />{outlook.length ? 'Collega un altro account Outlook' : 'Collega un account Outlook'}</button></div>}
-      <p className="tabella__meta">Microsoft 365 o Outlook.com, anche più account insieme e insieme a Gmail.</p>
-      <h3>Messaggi</h3>
-      <ul className="connettori">
-        <Voce logo="telegram" titolo="Telegram" admin={admin} collegato={!!tg} dettaglio={tg ? `${tg.bot}${tg.webhook ? '' : ', riceve i messaggi solo quando JazzAsso è online'}` : 'un bot creato con @BotFather'} togli={() => togli('telegram')}>
-          <Collega tipo="telegram" fatto={c.ricarica} campi={[['token', 'Token del bot', 'segreto']]} aiuto="Su Telegram scrivi a @BotFather, /newbot, poi incolla qui il token che ti dà." />
+        <Voce logo="figma" titolo="Figma" admin={admin} collegato={!!figma} dettaglio={figma ? figma.email : 'un token personale, da Impostazioni, Sicurezza'} togli={() => togli('figma')}>
+          <Collega tipo="figma" fatto={c.ricarica} campi={[['chiave', 'Token personale', 'segreto']]} />
         </Voce>
-        <Voce logo="whatsapp" titolo="WhatsApp" admin={admin} collegato={!!wa} dettaglio={wa ? wa.numero : 'WhatsApp Business, Cloud API di Meta'} togli={() => togli('whatsapp')}>
-          <Collega tipo="whatsapp" fatto={c.ricarica} campi={[['token', 'Token di accesso', 'segreto'], ['numero_id', 'Id del numero di telefono'], ['app_segreto', "Segreto dell'app", 'segreto']]}
-            aiuto="Da developers.facebook.com: app di tipo Business, prodotto WhatsApp, Configurazione API. Serve un numero solo per l'associazione." />
+        <Voce logo="higgsfield" titolo="Higgsfield" admin={admin} collegato={!!hf} dettaglio={hf ? `chiave ${hf.fine}` : 'immagini e video con l\x27AI, a crediti prepagati'} togli={() => togli('higgsfield')}>
+          <Collega tipo="higgsfield" fatto={c.ricarica} campi={[['chiave', 'Chiave', 'segreto'], ['segreto', 'Segreto', 'segreto']]} aiuto="Dal pannello API di Higgsfield. Ogni immagine o video consuma crediti." />
         </Voce>
-        {wa && admin && <li className="connettore connettore--azione"><span className="tabella__meta">In Meta, Webhook: indirizzo <code>{wa.webhook}</code>, token di verifica <code>{wa.verifica}</code>, campo «messages».</span></li>}
+        <Voce logo="canva" titolo="Canva" admin={admin} dettaglio="Canva apre la sua API solo alle app approvate: intanto le grafiche si caricano in Immagini." />
+        <Voce logo="claudedesign" titolo="Claude Design" admin={admin} dettaglio="Non ha ancora un'API: le grafiche si caricano in Immagini." />
       </ul>
     </section>);
 }

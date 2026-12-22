@@ -1,7 +1,10 @@
-// Impostazioni: Aspetto per tutti; accessi e chiavi delle altre app Jazz solo per l'amministratore.
+// Impostazioni a schede in ?sezione=, come JazzGrant e la guida di stile delle app Jazz. Ogni scheda la vede solo chi può usarla.
 import { useState } from 'react';
 import { api } from '../api.js';
-import Connettori from './Connettori.jsx';
+import Connettori, { SceltaAi } from './Connettori.jsx';
+import { Collegamenti } from './Memoria.jsx';
+import { usePercorso, impostaParametro, Link } from '../router.jsx';
+import { Logo } from '../ui.jsx';
 import { useOrg, useDati, Stati, Testata, Campo, useModulo, Errore, Invia, useIo, dataBreve, applicaTema } from '../ui.jsx';
 
 const RUOLI = { admin: 'Amministratore', membro: 'Membro', lettore: 'Sola lettura' };
@@ -41,19 +44,19 @@ function Utenti() {
     </section>);
 }
 
-const USI = { rubrica: 'Rubrica (sola lettura)', memoria: 'Memoria: cercare nei documenti', posta: 'Posta: leggere e rispondere' };
+const USI = { memoria: 'Memoria: cercare nei documenti' };
 function Chiavi() {
   const { org } = useOrg();
   const k = useDati(`/org/${org.slug}/chiavi`);
-  const [nuova, setNuova] = useState(''), [ambiti, setAmbiti] = useState(['rubrica']);
+  const [nuova, setNuova] = useState(''), [ambiti, setAmbiti] = useState(['memoria']);
   const m = useModulo({ nome: '' }, async v => { setNuova((await api(`/org/${org.slug}/chiavi`, { metodo: 'POST', dati: { ...v, ambiti } })).chiave); m.setV({ nome: '' }); k.ricarica(); });
   const togli = async x => { if (!confirm(`Revocare la chiave «${x.nome}»? L'app che la usa non potrà più collegarsi.`)) return; await api(`/org/${org.slug}/chiavi/${x.id}`, { metodo: 'DELETE' }); k.ricarica(); };
   return (
     <section className="sezione">
       <h2>Chiavi per le altre app Jazz</h2>
-      <p className="testata__sotto">Una chiave per app, e solo per ciò che le serve. La rubrica dà nome, email, telefono, ruoli e consensi di {org.nome}, mai codice fiscale, nascita o indirizzo. La posta permette di leggere i messaggi arrivati e di rispondere: dalla solo a un'altra app Jazz dell'ente.</p>
+      <p className="testata__sotto">Una chiave per app. Con la chiave un'altra app Jazz di {org.nome} può cercare nella Memoria di JazzSocial; i contatti non escono mai da qui.</p>
       <form className="vassoio" onSubmit={m.manda}>
-        <Campo etichetta="Nome dell'app"><input {...m.campo('nome', { required: true, maxLength: 100, placeholder: 'JazzSocial' })} /></Campo>
+        <Campo etichetta="Nome dell'app"><input {...m.campo('nome', { required: true, maxLength: 100, placeholder: 'JazzGrant' })} /></Campo>
         <fieldset className="modulo"><legend className="campo__etichetta">Serve per</legend>
           {Object.entries(USI).map(([a, n]) => <label key={a} className="accesso__spunta"><input type="checkbox" checked={ambiti.includes(a)} onChange={e => setAmbiti(e.target.checked ? [...ambiti, a] : ambiti.filter(x => x !== a))} /> {n}</label>)}
         </fieldset>
@@ -85,8 +88,43 @@ function Aspetto() {
       </fieldset></section>);
 }
 
+function Organizzazioni() {
+  const { elenco, scegli } = useOrg();
+  return (
+    <section className="sezione"><h2>Organizzazioni</h2>
+      <ul className="brain__documenti">{(elenco.dati || []).map(o => <li key={o.id}><Logo org={o} /><button type="button" className="btn btn--testo" onClick={() => scegli(o.slug)}>{o.nome}</button></li>)}</ul>
+      <Link a="/ente/nuovo" className="btn">Aggiungi un'organizzazione</Link>
+    </section>);
+}
+
+function Fonti() {
+  return (
+    <section className="foglio"><h2>Fonti e licenze</h2>
+      <ul>
+        <li>JazzSocial: licenza MIT.</li>
+        <li>Postiz (pubblicazione sui social) e listmonk (newsletter): licenza AGPL-3.0. Girano accanto a JazzSocial, ognuno nel suo contenitore; JazzSocial parla con loro solo dalle loro API e non contiene il loro codice.</li>
+        <li>Font: Instrument Sans e IBM Plex Mono, licenza SIL Open Font License 1.1.</li>
+        <li>Loghi dei servizi: disegni semplificati, solo per riconoscere il servizio; i marchi sono dei loro proprietari.</li>
+      </ul>
+    </section>);
+}
+
+const SEZIONI = [['tema', 'Tema e preferenze', 1], ['persone', 'Persone che entrano', 2], ['organizzazioni', 'Organizzazioni', 2], ['collegamenti', 'Collegamenti', 1], ['ai', 'AI', 2], ['app', 'App Jazz collegate', 2], ['fonti', 'Fonti e licenze', 1]];
 export default function Impostazioni() {
   const admin = useIo()?.ruolo === 'admin';
-  return (<><Testata titolo="Impostazioni" sotto={admin ? 'Aspetto, connettori e AI, chi entra in JazzAsso e quali app leggono la rubrica.' : 'Aspetto di JazzAsso e connettori collegati.'} />
-    <Aspetto /><Connettori />{admin && <><Utenti /><Chiavi /></>}</>);
+  const sezioni = SEZIONI.filter(([, , chi]) => chi === 1 || admin);
+  const p = usePercorso().parametri.get('sezione'), chiave = sezioni.some(([k]) => k === p) ? p : 'tema';
+  return (<>
+    <Testata titolo="Impostazioni" />
+    <div className="schede" role="tablist" aria-label="Sezioni delle impostazioni">
+      {sezioni.map(([k, n]) => <button key={k} type="button" role="tab" className="scheda" aria-selected={k === chiave} onClick={() => impostaParametro('sezione', k)}>{n}</button>)}
+    </div>
+    {chiave === 'tema' && <Aspetto />}
+    {chiave === 'persone' && <Utenti />}
+    {chiave === 'organizzazioni' && <Organizzazioni />}
+    {chiave === 'collegamenti' && <Connettori />}
+    {chiave === 'ai' && <SceltaAi />}
+    {chiave === 'app' && <><Collegamenti /><Chiavi /></>}
+    {chiave === 'fonti' && <Fonti />}
+  </>);
 }
