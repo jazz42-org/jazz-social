@@ -1,13 +1,16 @@
-// JazzAsso, il Worker: API sotto /api, il resto sono i file dell'interfaccia (asset statici).
+// JazzSocial: API sotto /api, link brevi sotto /l/, il resto sono i file dell'interfaccia. Smistamento come in JazzAsso.
 import { Errore, json, rotte } from './http.js';
 import * as auth from './auth.js';
 import { MAX_FILE } from '../logica/testo.js';
-import './rotte/asso.js';
+import './rotte/accesso.js';
 import './rotte/base.js';
 import './rotte/file.js';
 import './rotte/connettori.js';
 import './rotte/brain.js';
-import { sincronizzaTutto } from './rotte/posta.js';
+import './rotte/ente.js';
+import { giroEsiti } from './rotte/piano.js';
+import { giroListe, paginaModulo } from './rotte/contatti.js';
+import { apriLink } from './rotte/risultati.js';
 
 // --- Smistamento ---
 async function api(req, env) {
@@ -26,10 +29,6 @@ async function api(req, env) {
     if (!byte.length) return json({ errore: 'Il file è vuoto.' }, 400);
     if (byte.length > MAX_FILE) return json({ errore: 'Il file supera i 20 MB.' }, 413);
     ctx.file = { byte, nome: decodeURIComponent(nome).replace(/[\\/\u0000-\u001f]/g, '_').slice(0, 200), mime: req.headers.get('content-type') || 'application/octet-stream' };
-  } else if (r.grezzo) {
-    // Webhook di Telegram e WhatsApp: il corpo serve intero per controllare la firma, la rotta lo verifica da sé.
-    ctx.grezzo = await req.text();
-    try { ctx.corpo = JSON.parse(ctx.grezzo || '{}'); } catch { ctx.corpo = {}; }
   } else if (req.method === 'POST' || req.method === 'PUT') { // DELETE da un altro sito richiede comunque il permesso CORS
     if (!(req.headers.get('content-type') || '').startsWith('application/json')) return json({ errore: 'Richiesta non valida.' }, 415);
     ctx.corpo = await req.json().catch(() => null);
@@ -61,18 +60,20 @@ async function api(req, env) {
 }
 
 export default {
-  // Ogni 5 minuti: nuove email dagli account Gmail collegati (wrangler.jsonc, triggers).
-  async scheduled(evento, env, ctx) { ctx.waitUntil(sincronizzaTutto(env)); },
+  // Ogni 5 minuti (server/node.mjs): esiti dei post da Postiz e listmonk, liste da rileggere (rubrica, Google Sheets).
+  async scheduled(evento, env, ctx) { ctx.waitUntil(Promise.allSettled([giroEsiti(env), giroListe(env)])); },
   async fetch(req, env) {
     const url = new URL(req.url);
-    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
-    try { return await api(req, env); }
+    try {
+      if (url.pathname.startsWith('/l/')) return await apriLink(env, url);
+      if (req.method === 'GET' && /^\/iscriviti\/\d+$/.test(url.pathname)) return await paginaModulo(env, url);
+      if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+      return await api(req, env);
+    }
     catch (e) {
       if (e instanceof Errore || Number.isInteger(e.stato)) return json({ errore: e.message }, e.stato); // anche ai.js e segreti.js
       if (e instanceof URIError) return json({ errore: 'Indirizzo non valido.' }, 400);
       const m = String(e?.message || e);
-      if (/verbale approvato/.test(m)) return json({ errore: m.match(/Il verbale approvato[^.]*\./)[0] }, 409);
-      if (/FOREIGN KEY/.test(m)) return json({ errore: 'Non si può cancellare: è nel libro soci, nelle quote o nelle cariche.' }, 409);
       if (/UNIQUE/.test(m)) return json({ errore: 'Esiste già: riprova.' }, 409);
       console.error(e);
       return json({ errore: 'Errore del server.' }, 500);

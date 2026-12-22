@@ -1,6 +1,5 @@
 // Preferenze dell'utente (tema, ente predefinito) e Cerca ovunque, in tutti gli enti che l'utente può vedere.
 import { Errore, rotta } from '../http.js';
-import { nomeCompleto } from './asso.js';
 
 rotta('GET', '/api/io/preferenze', 'utente', async ({ db, utente }) =>
   JSON.parse((await db.prepare('SELECT dati FROM preferenze WHERE utente_id = ?').bind(utente.id).first())?.dati || '{}'));
@@ -26,25 +25,17 @@ async function cerca(db, orgIds, parole, sql, mappa) {
   return results.map(mappa);
 }
 aggiungiCerca((db, orgIds, parole) => cerca(db, orgIds, parole,
-  s => `SELECT p.id, ${nomeCompleto} AS nome, p.email, o.slug, o.nome AS ente FROM persone p JOIN organizzazioni o ON o.id = p.org_id
-    WHERE ${condizione(`${nomeCompleto} || ' ' || coalesce(p.email, '') || ' ' || coalesce(p.telefono, '') || ' ' || coalesce(p.note, '') || ' ' || coalesce(p.extra, '')`, parole)} AND p.org_id IN (${s}) LIMIT 5`,
-  r => ({ gruppo: 'Persone', nome: r.nome, sotto: [r.email, r.ente].filter(Boolean).join(', '), a: `/rubrica?persona=${r.id}`, ente: r.slug })));
-aggiungiCerca((db, orgIds, parole) => cerca(db, orgIds, parole,
-  s => `SELECT v.id, v.numero, v.titolo, v.data, o.slug, o.nome AS ente FROM verbali v JOIN organizzazioni o ON o.id = v.org_id
-    WHERE ${condizione("v.titolo || ' ' || v.testo", parole)} AND v.org_id IN (${s}) ORDER BY v.data DESC LIMIT 5`,
-  r => ({ gruppo: 'Verbali', nome: `n. ${r.numero}, ${r.titolo}`, sotto: `${r.data}, ${r.ente}`, a: `/organi?verbale=${r.id}`, ente: r.slug })));
+  s => `SELECT c.id, c.tipo, coalesce(c.titolo, c.oggetto, substr(c.testo, 1, 60)) AS nome, c.quando, o.slug, o.nome AS ente FROM contenuti c JOIN organizzazioni o ON o.id = c.org_id
+    WHERE ${condizione("coalesce(c.titolo, '') || ' ' || coalesce(c.oggetto, '') || ' ' || c.testo", parole)} AND c.org_id IN (${s}) ORDER BY c.quando DESC LIMIT 5`,
+  r => ({ gruppo: r.tipo === 'newsletter' ? 'Newsletter' : 'Post', nome: r.nome || 'Senza titolo', sotto: [r.quando?.slice(0, 10), r.ente].filter(Boolean).join(', '), a: `/piano?apri=${r.id}`, ente: r.slug })));
 aggiungiCerca((db, orgIds, parole) => cerca(db, orgIds, parole,
   s => `SELECT d.id, d.nome, d.ambito, o.slug, o.nome AS ente FROM documenti d JOIN organizzazioni o ON o.id = d.org_id
     WHERE ${condizione("d.nome || ' ' || coalesce(d.testo, '')", parole)} AND d.org_id IN (${s}) ORDER BY d.creato DESC LIMIT 5`,
-  r => ({ gruppo: 'Documenti', nome: r.nome, sotto: r.ente, a: `/documento/${r.id}`, ente: r.slug })));
+  r => ({ gruppo: r.ambito === 'immagine' ? 'Immagini' : 'Memoria', nome: r.nome, sotto: r.ente, a: r.ambito === 'immagine' ? `/immagini?apri=${r.id}` : `/documento/${r.id}`, ente: r.slug })));
 aggiungiCerca((db, orgIds, parole) => cerca(db, orgIds, parole,
-  s => `SELECT k.id, ${nomeCompleto} AS nome, k.carica, o.slug, o.nome AS ente FROM cariche k JOIN persone p ON p.id = k.persona_id JOIN organizzazioni o ON o.id = k.org_id
-    WHERE ${condizione(`${nomeCompleto} || ' ' || k.carica`, parole)} AND k.org_id IN (${s}) LIMIT 5`,
-  r => ({ gruppo: 'Cariche', nome: `${r.carica}: ${r.nome}`, sotto: r.ente, a: '/organi', ente: r.slug })));
-aggiungiCerca((db, orgIds, parole) => cerca(db, orgIds, parole,
-  s => `SELECT a.id, a.cosa, a.data, o.slug, o.nome AS ente FROM scadenze_altre a JOIN organizzazioni o ON o.id = a.org_id
-    WHERE ${condizione('a.cosa', parole)} AND a.org_id IN (${s}) ORDER BY a.data LIMIT 5`,
-  r => ({ gruppo: 'Scadenze', nome: r.cosa, sotto: `${r.data}, ${r.ente}`, a: '/scadenze', ente: r.slug })));
+  s => `SELECT k.lista_id, k.email, k.nome, l.nome AS lista, o.slug, o.nome AS ente FROM contatti k JOIN liste l ON l.id = k.lista_id JOIN organizzazioni o ON o.id = k.org_id
+    WHERE ${condizione("coalesce(k.nome, '') || ' ' || k.email", parole)} AND k.org_id IN (${s}) LIMIT 5`,
+  r => ({ gruppo: 'Contatti', nome: r.nome || r.email, sotto: [r.lista, r.ente].join(', '), a: `/contatti?lista=${r.lista_id}`, ente: r.slug })));
 
 rotta('GET', '/api/cerca', 'utente', async ({ db, utente, url }) => {
   const parole = (url.searchParams.get('q') || '').trim().split(/\s+/).filter(w => w.length > 1).slice(0, 6);

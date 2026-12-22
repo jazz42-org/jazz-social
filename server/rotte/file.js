@@ -3,14 +3,17 @@ import { estraiTesto, mimeDi, estensione, MAX_FILE } from '../../logica/testo.js
 import { Errore, testo, id, rotta } from '../http.js';
 import { token } from '../auth.js';
 
-export const AMBITI = ['ente', 'statuto', 'persona', 'pagamento', 'quote', 'verbale', 'carica', 'sport', 'struttura', 'memoria', 'polizza', 'posta', 'pif'];
+// memoria: documenti e immagini da cui l'AI prende spunto; immagine: la galleria da usare nei post; ente: documenti dell'ente.
+export const AMBITI = ['memoria', 'immagine', 'ente'];
 // Il testo letto si tiene fino a 300.000 caratteri: sta in una riga di D1 (2 MB) e la Memoria può caricarne centinaia.
 const MAX_LOGO = 2 * 1024 * 1024, MAX_TESTO = 300_000;
 const CAMPI = 'id, ambito, rif_id, nome, mime, byte, fonte, creato, testo IS NOT NULL AS letto';
 
-// Salva un file in R2 e la sua riga; il testo si legge subito se il formato lo permette. Usata anche da posta e Google Drive.
+// Salva un file in R2 e la sua riga; il testo si legge subito se il formato lo permette. Usata anche da Google Drive.
 export async function salvaDocumento(env, org, { ambito, rif_id = null, nome, byte, fonte = 'caricato', utente_id = null, testoGiaLetto = null }) {
   const mime = mimeDi(nome);
+  // Nella galleria solo immagini vere, riconosciute dai byte: i social accettano JPEG e PNG (Instagram solo JPEG).
+  if (ambito === 'immagine' && !['png', 'jpg', 'webp'].includes(tipoLogo(byte)?.[0])) throw new Errore('Nella galleria vanno immagini JPEG, PNG o WebP.', 415);
   if (!mime) throw new Errore('Formato non accettato: PDF, Word, Excel, PowerPoint, OpenDocument, CSV, XML, testo o immagini.', 415);
   if (byte.length > MAX_FILE) throw new Errore('Il file supera i 20 MB.', 413);
   const chiave = `org/${org.id}/doc/${token()}.${estensione(nome)}`;
@@ -49,6 +52,13 @@ rotta('GET', '/api/org/:slug/documenti/:did/file', 'org', async ({ env, db, org,
   return new Response(o.body, { headers: {
     'content-type': d.mime, 'x-content-type-options': 'nosniff', 'content-security-policy': "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'",
     'content-disposition': `${vedi ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(d.nome)}`, 'cache-control': 'private, max-age=300' } });
+});
+// Rinomina: il nome si vede nella galleria e nella Memoria.
+rotta('PUT', '/api/org/:slug/documenti/:did/nome', 'scrive', async ({ db, org, p, corpo }) => {
+  const d = await documento(db, org, p.did), nome = testo(corpo.nome, 'nome', { obbligatorio: true, max: 200 }).replace(/[\\/\u0000-\u001f]/g, '_');
+  const est = estensione(d.nome);
+  await db.prepare('UPDATE documenti SET nome = ? WHERE id = ?').bind(estensione(nome) === est || !est ? nome : `${nome}.${est}`, d.id).run();
+  return { ok: true };
 });
 rotta('GET', '/api/org/:slug/documenti/:did/testo', 'org', async ({ db, org, p }) => ({ testo: (await documento(db, org, p.did)).testo }));
 rotta('DELETE', '/api/org/:slug/documenti/:did', 'scrive', async ({ env, db, org, p }) => {
