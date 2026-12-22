@@ -84,12 +84,16 @@ export function Scheda({ id, iniziali, chiudi, creato }) {
 function Modulo({ c, iniziali, ricarica, chiudi, creato }) {
   const { org } = useOrg(), puo = usePuoScrivere();
   const fermo = c && ['programmato', 'pubblicato'].includes(c.stato);
-  const m = useModulo({ tipo: 'post', canali: [], immagini: [], titolo: '', testo: '', ...iniziali, ...c }, async v => {
+  const m = useModulo({ tipo: 'post', canali: [], account: [], immagini: [], titolo: '', testo: '', ...iniziali, ...c }, async v => {
     const fatto = await api(c ? `/org/${org.slug}/contenuti/${c.id}` : `/org/${org.slug}/contenuti`, { metodo: c ? 'PUT' : 'POST', dati: v });
     if (c) ricarica(); else creato(fatto.id);
   });
   const persone = useDati(`/org/${org.slug}/persone-app`, [org.slug]);
   const newsletter = m.v.tipo === 'newsletter';
+  // Gli account collegati in Postiz: se un social ne ha più di uno, si sceglie su quali pubblicare.
+  const collegati = useDati(newsletter ? null : `/org/${org.slug}/postiz/canali`, [newsletter, org.slug]);
+  const diCanale = k => (collegati.dati || []).filter(i => i.attivo && (i.tipo === k || (k === 'instagram' && i.tipo === 'instagram-standalone')));
+  const conto = id => m.cambia('account', m.v.account.includes(id) ? m.v.account.filter(x => x !== id) : [...m.v.account, id]);
   const liste = useDati(newsletter ? `/org/${org.slug}/liste` : null, [newsletter]), firme = useDati(newsletter ? `/org/${org.slug}/firme` : null, [newsletter]);
   const [errore, setErrore] = useState(''), [attesa, setAttesa] = useState('');
   const azione = async (nome, f) => { setErrore(''); setAttesa(nome); try { await f(); ricarica(); } catch (e) { setErrore(e.message); } finally { setAttesa(''); } };
@@ -110,6 +114,9 @@ function Modulo({ c, iniziali, ricarica, chiudi, creato }) {
           <Campo etichetta="Titolo" aiuto="Si vede solo qui, nel piano."><input {...m.campo('titolo', { required: true, maxLength: 200 })} /></Campo>
           {!newsletter && <fieldset className="scelte scelte--riga"><legend className="campo__etichetta">Canali</legend>
             {Object.entries(CANALI).map(([k, n]) => <label key={k} className="scelta"><input type="checkbox" checked={m.v.canali.includes(k)} onChange={() => canale(k)} /><Logo di={k} muto />{n}</label>)}</fieldset>}
+          {!newsletter && m.v.canali.filter(k => diCanale(k).length > 1).map(k => <fieldset key={k} className="scelte scelte--riga"><legend className="campo__etichetta">Account {CANALI[k]}</legend>
+            {diCanale(k).map(i => <label key={i.id} className="scelta"><input type="checkbox" checked={m.v.account.includes(i.id)} onChange={() => conto(i.id)} />{i.nome}</label>)}
+            {!diCanale(k).some(i => m.v.account.includes(i.id)) && <span className="errore-campo">Scegline almeno uno.</span>}</fieldset>)}
           {newsletter && <div className="griglia-campi">
             <Campo etichetta="Oggetto dell'email"><input {...m.campo('oggetto', { maxLength: 200 })} /></Campo>
             <Campo etichetta="Lista" aiuto={liste.dati && !liste.dati.length ? 'Crea prima una lista in Contatti.' : 'Ricevono solo i contatti attivi, cioè con il consenso.'}>

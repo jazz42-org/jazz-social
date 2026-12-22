@@ -46,3 +46,5 @@
 .firme { padding: 0; list-style: none; display: grid; gap: var(--space-md); }
 .riga--dettaglio td { background: var(--crema); font-size: var(--text-sm); }
 .tag .logo-canale svg { width: 14px; height: 14px; }
+/* Più account dello stesso social, sotto la sua riga nei collegamenti. */
+.connettore__account { list-style: none; margin: 0; padding: 0 0 0 calc(20px + var(--space-xs)); display: grid; gap: 2px; font-size: var(--text-sm); }

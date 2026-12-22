@@ -13,7 +13,7 @@ import { avvisa } from './accesso.js';
 
 const QUANDO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const opzioni = org => JSON.parse(org.opzioni || '{}');
-const leggi = c => c && { ...c, canali: JSON.parse(c.canali), immagini: JSON.parse(c.immagini), esterno: JSON.parse(c.esterno), esito: JSON.parse(c.esito) };
+const leggi = c => c && { ...c, canali: JSON.parse(c.canali), account: JSON.parse(c.account), immagini: JSON.parse(c.immagini), esterno: JSON.parse(c.esterno), esito: JSON.parse(c.esito) };
 const contenuto = async (db, org, cid) => {
   const c = leggi(await db.prepare('SELECT * FROM contenuti WHERE id = ? AND org_id = ?').bind(id(cid), org.id).first());
   if (!c) throw new Errore('Contenuto non trovato.', 404);
@@ -33,7 +33,8 @@ async function campi(db, org, b) {
   const ref = async (tabella, v) => { if (!v) return null; const x = id(v); if (!await db.prepare(`SELECT 1 FROM ${tabella} WHERE id = ? AND org_id = ?`).bind(x, org.id).first()) throw new Errore('Riferimento non valido.'); return x; };
   const responsabile = b.responsabile_id ? id(b.responsabile_id) : null;
   if (responsabile && !await db.prepare("SELECT 1 FROM utenti WHERE id = ?1 AND attivo = 1 AND (ruolo = 'admin' OR id IN (SELECT utente_id FROM utenti_org WHERE org_id = ?2))").bind(responsabile, org.id).first()) throw new Errore('Responsabile non valido.');
-  return { tipo, titolo: testo(b.titolo, 'titolo', { obbligatorio: true, max: 200 }), testo: testo(b.testo, 'testo', { max: 100_000 }) || '', canali, quando, link, immagini,
+  const account = tipo === 'post' ? [...new Set(Array.isArray(b.account) ? b.account : [])].slice(0, 30).map(x => testo(String(x), 'account', { obbligatorio: true, max: 100 })) : [];
+  return { tipo, account, titolo: testo(b.titolo, 'titolo', { obbligatorio: true, max: 200 }), testo: testo(b.testo, 'testo', { max: 100_000 }) || '', canali, quando, link, immagini,
     responsabile_id: responsabile, oggetto: testo(b.oggetto, 'oggetto', { max: 200 }), anteprima: testo(b.anteprima, 'anteprima', { max: 200 }),
     lista_id: tipo === 'newsletter' ? await ref('liste', b.lista_id) : null, firma_id: tipo === 'newsletter' ? await ref('firme', b.firma_id) : null,
     campagna: nomeCampagna(b.campagna) || null };
@@ -53,8 +54,8 @@ rotta('GET', '/api/org/:slug/contenuti/:cid', 'org', async ({ db, org, p }) => {
 });
 rotta('POST', '/api/org/:slug/contenuti', 'scrive', async ({ db, org, corpo, utente }) => {
   const c = await campi(db, org, corpo), stato = corpo.stato === 'bozza' ? 'bozza' : 'idea';
-  return leggi(await db.prepare(`INSERT INTO contenuti (org_id, tipo, titolo, testo, canali, quando, link, immagini, stato, responsabile_id, oggetto, anteprima, lista_id, firma_id, campagna, utente_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`).bind(org.id, c.tipo, c.titolo, c.testo, JSON.stringify(c.canali), c.quando, c.link, JSON.stringify(c.immagini), stato,
+  return leggi(await db.prepare(`INSERT INTO contenuti (org_id, tipo, titolo, testo, canali, account, quando, link, immagini, stato, responsabile_id, oggetto, anteprima, lista_id, firma_id, campagna, utente_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`).bind(org.id, c.tipo, c.titolo, c.testo, JSON.stringify(c.canali), JSON.stringify(c.account), c.quando, c.link, JSON.stringify(c.immagini), stato,
     c.responsabile_id ?? utente.id, c.oggetto, c.anteprima, c.lista_id, c.firma_id, c.campagna, utente.id).first());
 });
 rotta('PUT', '/api/org/:slug/contenuti/:cid', 'scrive', async ({ db, org, p, corpo }) => {
@@ -62,8 +63,8 @@ rotta('PUT', '/api/org/:slug/contenuti/:cid', 'scrive', async ({ db, org, p, cor
   // Quello che è già in Postiz o listmonk si cambia solo dopo averlo ritirato (riportandolo in bozza).
   if (['programmato', 'pubblicato'].includes(vecchio.stato)) throw new Errore(vecchio.stato === 'pubblicato' ? 'È già pubblicato: non si cambia più.' : 'È programmato: riportalo in bozza per cambiarlo.', 409);
   const c = await campi(db, org, { ...vecchio, ...corpo });
-  return leggi(await db.prepare(`UPDATE contenuti SET tipo = ?, titolo = ?, testo = ?, canali = ?, quando = ?, link = ?, immagini = ?, responsabile_id = ?, oggetto = ?, anteprima = ?,
-    lista_id = ?, firma_id = ?, campagna = ?, aggiornato = datetime('now') WHERE id = ? RETURNING *`).bind(c.tipo, c.titolo, c.testo, JSON.stringify(c.canali), c.quando, c.link,
+  return leggi(await db.prepare(`UPDATE contenuti SET tipo = ?, titolo = ?, testo = ?, canali = ?, account = ?, quando = ?, link = ?, immagini = ?, responsabile_id = ?, oggetto = ?, anteprima = ?,
+    lista_id = ?, firma_id = ?, campagna = ?, aggiornato = datetime('now') WHERE id = ? RETURNING *`).bind(c.tipo, c.titolo, c.testo, JSON.stringify(c.canali), JSON.stringify(c.account), c.quando, c.link,
     JSON.stringify(c.immagini), c.responsabile_id, c.oggetto, c.anteprima, c.lista_id, c.firma_id, c.campagna, vecchio.id).first());
 });
 rotta('DELETE', '/api/org/:slug/contenuti/:cid', 'scrive', async ({ env, db, org, p }) => {
@@ -140,10 +141,13 @@ async function invia(env, db, org, c, { origine, adesso = false }) {
   const pz = await leggiConnettore(env, db, org.id, 'postiz');
   if (!pz) throw new Errore('Collega Postiz in Impostazioni, Collegamenti: da lì partono i post.', 409);
   const integrazioni = (await postiz(env, pz.chiave, 'GET', '/integrations')).filter(i => !i.disabled);
-  const scelte = c.canali.map(k => {
-    const i = integrazioni.find(x => IDENTIFICATIVI[k].includes(x.identifier));
-    if (!i) throw new Errore(`${CANALI[k]} non è collegato in Postiz: collegalo in Impostazioni, Collegamenti.`, 409);
-    return [k, i];
+  // Più account per social: si pubblica su quelli scelti; con un solo account collegato non serve sceglierlo.
+  const scelte = c.canali.flatMap(k => {
+    const tutti = integrazioni.filter(x => IDENTIFICATIVI[k].includes(x.identifier));
+    if (!tutti.length) throw new Errore(`${CANALI[k]} non è collegato in Postiz: collegalo in Impostazioni, Collegamenti.`, 409);
+    const scelti = tutti.filter(x => c.account.includes(x.id)), presi = scelti.length ? scelti : tutti.length === 1 ? tutti : [];
+    if (!presi.length) throw new Errore(`Hai più account ${CANALI[k]}: scegli su quali pubblicare.`, 409);
+    return presi.map(i => [k, i]);
   });
   const immagini = [];
   for (const did of c.immagini) {

@@ -26,7 +26,7 @@ before(async () => {
     if (req.headers.authorization !== 'chiave-postiz-finta') return rispondi(res, 401, {});
     const u = req.url.replace('/api/public/v1', '');
     visto.postiz.push({ metodo: req.method, u, corpo: req.headers['content-type']?.startsWith('application/json') ? JSON.parse(b) : b.length });
-    if (u === '/integrations') return rispondi(res, 200, [{ id: 'i-fb', identifier: 'facebook', disabled: false }, { id: 'i-ig', identifier: 'instagram', disabled: false }]);
+    if (u === '/integrations') return rispondi(res, 200, [{ id: 'i-fb', identifier: 'facebook', disabled: false }, { id: 'i-ig', identifier: 'instagram', disabled: false }, { id: 'i-ig2', identifier: 'instagram-standalone', disabled: false }]);
     if (u === '/upload') return rispondi(res, 200, { id: 'img-1', path: 'http://postiz.example/img-1.png' });
     if (u === '/posts' && req.method === 'POST') return rispondi(res, 200, [{ postId: 'p-1', integration: 'i-fb' }]);
     if (u.startsWith('/posts?')) return rispondi(res, 200, { posts: [{ id: 'p-1', state: stato.post, releaseURL: 'https://facebook.example/p-1' }] });
@@ -134,6 +134,20 @@ test('JazzSocial dall\'inizio alla fine, con servizi finti', async t => {
     await api('POST', `${S}/contenuti/${c.id}/stato`, { stato: 'approvare' });
     const r = await api('POST', `${S}/contenuti/${c.id}/stato`, { stato: 'programmato' });
     assert.equal(r.stato, 422); assert.match(r.j.errore, /immagine/);
+  });
+
+  await t.test('più account Instagram: senza scelta non parte, con la scelta va su ognuno', async () => {
+    const c = (await api('POST', `${S}/contenuti`, { titolo: 'Due profili', testo: 'Ciao', canali: ['facebook', 'instagram'], quando: domani, immagini: [img.id] })).j;
+    await api('POST', `${S}/contenuti/${c.id}/stato`, { stato: 'approvare' });
+    const r = await api('POST', `${S}/contenuti/${c.id}/stato`, { stato: 'programmato' });
+    assert.equal(r.stato, 409); assert.match(r.j.errore, /più account Instagram/);
+    await api('POST', `${S}/contenuti/${c.id}/stato`, { stato: 'bozza' });
+    assert.deepEqual((await api('PUT', `${S}/contenuti/${c.id}`, { account: ['i-ig', 'i-ig2'] })).j.account, ['i-ig', 'i-ig2']);
+    await api('POST', `${S}/contenuti/${c.id}/stato`, { stato: 'approvare' });
+    visto.postiz.length = 0;
+    assert.equal((await api('POST', `${S}/contenuti/${c.id}/stato`, { stato: 'programmato' })).stato, 200);
+    const inviato = visto.postiz.find(x => x.u === '/posts' && x.metodo === 'POST').corpo;
+    assert.deepEqual(inviato.posts.map(p => [p.integration.id, p.settings.__type]), [['i-fb', 'facebook'], ['i-ig', 'instagram'], ['i-ig2', 'instagram-standalone']]);
   });
 
   let lista;

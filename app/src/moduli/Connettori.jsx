@@ -103,8 +103,9 @@ function Social({ c, admin }) {
         const x = (canali.dati || []).filter(i => i.tipo === k || (k === 'instagram' && i.tipo === 'instagram-standalone'));
         return <li key={k} className="connettore"><div className="connettore__testa"><Logo di={k} /><strong>{nome}</strong>
           {x.length ? (x.some(i => i.da_ricollegare) ? <span className="tag tag--giallo">Da controllare</span> : <span className="tag tag--fatto">Collegato</span>) : <span className="tag">Da collegare</span>}
-          <span className="tabella__meta">{x.length ? x.map(i => i.nome).join(', ') : nota}</span>
-          {admin && <span className="connettore__azioni"><button type="button" className="btn btn--piccolo" onClick={() => collega(k)}>{x.length ? 'Ricollega' : 'Collega'}</button></span>}</div></li>;
+          <span className="tabella__meta">{x.length ? `${x.length} account` : nota}</span>
+          {admin && <span className="connettore__azioni"><button type="button" className="btn btn--piccolo" onClick={() => collega(k)}>{x.length ? 'Aggiungi un account' : 'Collega'}</button></span>}</div>
+          {x.length > 0 && <ul className="connettore__account">{x.map(i => <li key={i.id}>{i.nome}{i.da_ricollegare && <> <span className="tag tag--giallo">Da ricollegare</span></>}{!i.attivo && <> <span className="tag">Spento in Postiz</span></>}</li>)}</ul>}</li>;
       })}
     </ul>
     {pz && <p className="tabella__meta">Il collegamento si apre in Postiz in una scheda nuova. Fatto lì, torna qui: <button type="button" className="btn btn--piccolo btn--testo" onClick={canali.ricarica}>aggiorna</button></p>}
