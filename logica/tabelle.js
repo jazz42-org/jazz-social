@@ -3,7 +3,9 @@ import { leggiCsv } from './csv.js';
 import { apriZip, estensione } from './testo.js';
 import { Errore } from './errore.js';
 
-const entita = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&amp;/g, '&');
+const entita = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => +n <= 0x10ffff ? String.fromCodePoint(+n) : '\ufffd').replace(/&amp;/g, '&');
+// Un file vero non arriva a queste misure: oltre, è un file fatto apposta per riempire la memoria.
+const MAX_COLONNE = 200, MAX_RIGHE = 100_000;
 const colonna = rif => [...rif.replace(/\d+/g, '')].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
 
 async function xlsx(byte) {
@@ -18,9 +20,12 @@ async function xlsx(byte) {
     for (const [, attr, corpo = ''] of riga.matchAll(/<c([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const rif = attr.match(/r="([A-Z]+)\d+"/)?.[1], tipo = attr.match(/t="(\w+)"/)?.[1];
       const v = corpo.match(/<v>([\s\S]*?)<\/v>/)?.[1] ?? corpo.match(/<t[^>]*>([\s\S]*?)<\/t>/)?.[1] ?? '';
-      r[rif ? colonna(rif) : r.length] = tipo === 's' ? condivise[+v] ?? '' : entita(v);
+      const k = rif ? colonna(rif) : r.length;
+      if (k >= MAX_COLONNE) continue;
+      r[k] = tipo === 's' ? condivise[+v] ?? '' : entita(v);
     }
     righe.push(Array.from(r, x => x ?? ''));
+    if (righe.length > MAX_RIGHE) throw new Errore(`Il file ha più di ${MAX_RIGHE} righe: dividilo.`, 413);
   }
   return righe;
 }
@@ -35,8 +40,8 @@ async function ods(byte) {
       const testo = entita([...corpo.matchAll(/<text:p[^>]*>([\s\S]*?)<\/text:p>/g)].map(m => m[1].replace(/<[^>]+>/g, '')).join(' '));
       for (let i = 0; i < volte; i++) r.push(testo);
     }
-    return r;
-  }).filter(r => r.some(c => c.trim()));
+    return r.slice(0, MAX_COLONNE);
+  }).filter(r => r.some(c => c.trim())).slice(0, MAX_RIGHE);
 }
 
 export async function righeDaFile(nome, byte) {

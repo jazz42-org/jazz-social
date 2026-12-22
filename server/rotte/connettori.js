@@ -100,9 +100,9 @@ rotta('GET', '/api/google/ritorno', 'utente', async ({ env, db, url, utente }) =
   const torna = esito => new Response(null, { status: 302, headers: { location: `/impostazioni?sezione=collegamenti&google=${esito}` } });
   const s = await db.prepare("DELETE FROM stati_oauth WHERE hash = ? AND utente_id = ? AND scade > datetime('now') RETURNING org_id").bind(await auth.sha(url.searchParams.get('state') || ''), utente.id).first();
   if (!s || !url.searchParams.get('code')) return torna('annullato');
-  const t = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ code: url.searchParams.get('code'), client_id: env.GOOGLE_ID, client_secret: env.GOOGLE_SEGRETO, redirect_uri: ritornoGoogle(url), grant_type: 'authorization_code' }) }).then(r => r.json());
+  const t = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ code: url.searchParams.get('code'), client_id: env.GOOGLE_ID, client_secret: env.GOOGLE_SEGRETO, redirect_uri: ritornoGoogle(url), grant_type: 'authorization_code' }), signal: AbortSignal.timeout(30_000) }).then(r => r.json());
   if (!t.refresh_token) return torna('errore');
-  const io = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { authorization: 'Bearer ' + t.access_token } }).then(r => r.json());
+  const io = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { authorization: 'Bearer ' + t.access_token }, signal: AbortSignal.timeout(30_000) }).then(r => r.json());
   await salvaConnettore(env, db, s.org_id, `google:${io.email}`, { refresh: t.refresh_token }, { nome: 'Google', email: io.email, scope: t.scope });
   return torna('ok');
 });
@@ -114,7 +114,7 @@ export const tokenGoogle = (env, db, orgId, email) => ricordato(`${orgId}:google
 async function tokenGoogleNuovo(env, db, orgId, email) {
   const g = await leggiConnettore(env, db, orgId, `google:${email}`);
   if (!g) throw new Errore('Account Google non collegato.', 404);
-  const t = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ refresh_token: g.refresh, client_id: env.GOOGLE_ID, client_secret: env.GOOGLE_SEGRETO, grant_type: 'refresh_token' }) }).then(r => r.json());
+  const t = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ refresh_token: g.refresh, client_id: env.GOOGLE_ID, client_secret: env.GOOGLE_SEGRETO, grant_type: 'refresh_token' }), signal: AbortSignal.timeout(30_000) }).then(r => r.json());
   if (!t.access_token) throw new Errore(`Google ha revocato l'accesso di ${email}: ricollegalo in Impostazioni.`, 409);
   return t.access_token;
 }
@@ -130,15 +130,15 @@ rotta('POST', '/api/org/:slug/documenti/drive', 'admin', async ({ env, db, org, 
   if (!fid) throw new Errore('Incolla il link del file di Google Drive.');
   const tk = await tokenGoogle(env, db, org.id, testo(corpo.conto, 'account Google', { obbligatorio: true }));
   const h = { authorization: 'Bearer ' + tk }, base = `https://www.googleapis.com/drive/v3/files/${fid}`;
-  const info = await fetch(`${base}?fields=name,mimeType,size&supportsAllDrives=true`, { headers: h }).then(r => r.json());
+  const info = await fetch(`${base}?fields=name,mimeType,size&supportsAllDrives=true`, { headers: h, signal: AbortSignal.timeout(30_000) }).then(r => r.json());
   if (!info.name) throw new Errore("Il file non si apre con quell'account: controlla il link o i permessi.", 404);
   if (Number(info.size) > 20 * 1024 * 1024) throw new Errore('Il file supera i 20 MB.', 413);
   const e = ESPORTA[info.mimeType];
   if (!e && info.mimeType?.startsWith('application/vnd.google-apps')) throw new Errore('Questo tipo di file Google non si importa: esportalo a mano.');
-  const r = await fetch(e ? `${base}/export?mimeType=${encodeURIComponent(e[0])}` : `${base}?alt=media&supportsAllDrives=true`, { headers: h });
+  const r = await fetch(e ? `${base}/export?mimeType=${encodeURIComponent(e[0])}` : `${base}?alt=media&supportsAllDrives=true`, { headers: h, signal: AbortSignal.timeout(120_000) });
   if (!r.ok) throw new Errore('Google non ha dato il file: riprova.', 502);
   const nome = e && !info.name.endsWith('.' + e[1]) ? `${info.name}.${e[1]}` : info.name;
-  return salvaDocumento(env, org, { ambito: scelta(corpo.ambito, AMBITI, 'Ambito'), nome, byte: new Uint8Array(await r.arrayBuffer()), fonte: 'Google Drive', utente_id: utente.id });
+  return salvaDocumento(env, org, { ambito: scelta(corpo.ambito, AMBITI, 'Ambito'), nome, byte: await limitato(r, 20 * 1024 * 1024), fonte: 'Google Drive', utente_id: utente.id });
 });
 
 
@@ -146,10 +146,17 @@ rotta('POST', '/api/org/:slug/documenti/drive', 'admin', async ({ env, db, org, 
 export async function leggiFoglio(env, db, orgId, conto, link) {
   const fid = idDrive(link);
   if (!fid) throw new Errore('Incolla il link del Google Sheet.');
-  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fid}/export?mimeType=text%2Fcsv`, { headers: { authorization: 'Bearer ' + await tokenGoogle(env, db, orgId, conto) } });
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fid}/export?mimeType=text%2Fcsv`, { headers: { authorization: 'Bearer ' + await tokenGoogle(env, db, orgId, conto) }, signal: AbortSignal.timeout(60_000) });
   if (r.status === 404 || r.status === 403) throw new Errore("Il foglio non si apre con quell'account: controlla il link o i permessi.", 404);
   if (!r.ok) throw new Errore('Google non ha dato il foglio: riprova.', 502);
-  return r.text();
+  return new TextDecoder().decode(await limitato(r, 10 * 1024 * 1024));
+}
+// Legge una risposta fino a max byte: un file di Google (anche esportato, senza dimensione dichiarata) non riempie la memoria.
+async function limitato(r, max) {
+  const pezzi = []; let n = 0;
+  for await (const p of r.body) { n += p.length; if (n > max) { await r.body.cancel().catch(() => {}); throw new Errore(`Il file supera i ${Math.round(max / 1048576)} MB.`, 413); } pezzi.push(p); }
+  const tutto = new Uint8Array(n); let i = 0; for (const p of pezzi) { tutto.set(p, i); i += p.length; }
+  return tutto;
 }
 
 // Canali social: si collegano in Postiz (OAuth dei social). JazzSocial chiede il link e mostra cosa è collegato.

@@ -105,7 +105,10 @@ export function servi(env) {
       if (!xff && /^(127\.|::1$|::ffff:127\.)/.test(sock)) req.headers['x-jazz-locale'] = '1';
       const r = new Request(`${proto}://${host}${req.url}`, { method: metodo, headers: req.headers, ...(metodo !== 'GET' && metodo !== 'HEAD' && { body: Readable.toWeb(req), duplex: 'half' }) });
       const risposta = await app.fetch(r, env, { waitUntil: p => p.catch(e => console.error(e)) });
-      const intestazioni = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'x-frame-options': 'DENY' };
+      const intestazioni = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'same-origin', 'x-frame-options': 'DENY',
+        'cross-origin-opener-policy': 'same-origin', 'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' };
+      // In https il browser ricorda per un anno di non usare mai http (niente includeSubDomains: l'ente può avere altri siti sul suo dominio).
+      if (proto === 'https') intestazioni['strict-transport-security'] = 'max-age=31536000';
       risposta.headers.forEach((v, k) => { if (k !== 'set-cookie') intestazioni[k] = v; });
       const cookie = risposta.headers.getSetCookie?.() || [];
       if (cookie.length) intestazioni['set-cookie'] = cookie;

@@ -71,7 +71,7 @@ export async function accedi(db, email, password, ip = '') {
   const u = await db.prepare('SELECT id, hash FROM utenti WHERE email = ? AND attivo = 1').bind(email).first();
   const ok = await verificaPassword(password, u?.hash || FINTO);
   if (!u || !ok) {
-    await db.batch([db.prepare('DELETE FROM tentativi WHERE quando < ?').bind(da), db.prepare('INSERT INTO tentativi (chiave, quando) VALUES (?, ?), (?, ?)').bind(chiave, Date.now(), daIp, Date.now())]);
+    await db.batch([db.prepare("DELETE FROM tentativi WHERE quando < ? AND (chiave LIKE 'login:%' OR chiave LIKE 'ip:%')").bind(da), db.prepare('INSERT INTO tentativi (chiave, quando) VALUES (?, ?), (?, ?)').bind(chiave, Date.now(), daIp, Date.now())]);
     throw new Errore('Email o password sbagliate.', 401);
   }
   await db.prepare('DELETE FROM tentativi WHERE chiave = ?').bind(chiave).run();

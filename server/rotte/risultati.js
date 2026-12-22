@@ -18,7 +18,7 @@ rotta('POST', '/api/org/:slug/link', 'scrive', async ({ env, db, org, corpo, url
   const out = [];
   for (const l of linkPerCanali(corpo.url, campagna, canali)) {
     const r = await db.prepare('INSERT INTO link (org_id, codice, url, campagna, sorgente, mezzo) VALUES (?, ?, ?, ?, ?, ?) RETURNING *')
-      .bind(org.id, token().slice(0, 8), l.url, nomeCampagna(campagna), l.sorgente, l.mezzo).first();
+      .bind(org.id, token().slice(0, 16), l.url, nomeCampagna(campagna), l.sorgente, l.mezzo).first();
     out.push({ ...r, canale: l.canale, breve: `${env.PUBBLICO || url.origin}/l/${r.codice}` });
   }
   return out;

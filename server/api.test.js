@@ -124,7 +124,7 @@ test('JazzSocial dall\'inizio alla fine, con servizi finti', async t => {
     const inviato = visto.postiz.find(x => x.u === '/posts' && x.metodo === 'POST').corpo;
     assert.equal(inviato.type, 'schedule');
     assert.deepEqual(inviato.posts[0].value[0].image, [{ id: 'img-1', path: 'http://postiz.example/img-1.png' }]);
-    assert.match(inviato.posts[0].value[0].content, /\/l\/[0-9a-f]{8}/);
+    assert.match(inviato.posts[0].value[0].content, /\/l\/[0-9a-f]{16}/);
     assert.equal((await api('PUT', `${S}/contenuti/${post.id}`, { titolo: 'Altro' })).stato, 409, 'programmato non si cambia');
   });
 
@@ -260,5 +260,21 @@ test('JazzSocial dall\'inizio alla fine, con servizi finti', async t => {
     assert.ok(letto.approvato_nome && letto.approvato_nome !== 'Collega');
     const tutti = (await api('GET', `${S}/contenuti`)).j;
     assert.ok(tutti.every(x => typeof x.blocchi === 'number'));
+
+    // Chi cambia il testo di un post da approvare ne diventa l'autore: non può approvarlo lui.
+    const d = (await api('POST', `${S}/contenuti`, { titolo: 'Cambiato in approvazione', testo: 'Testo dell\'admin', canali: ['facebook'], quando: domani })).j;
+    await api('POST', `${S}/contenuti/${d.id}/stato`, { stato: 'approvare' });
+    const admin2 = cookie; cookie = '';
+    await api('POST', '/api/auth/entra', { email: 'collega@ente.example', password: 'password-lunga-123' });
+    assert.equal((await api('PUT', `${S}/contenuti/${d.id}`, { testo: 'Testo cambiato dal collega' })).stato, 200);
+    assert.equal((await api('POST', `${S}/contenuti/${d.id}/stato`, { stato: 'programmato' })).stato, 403, 'ha cambiato il testo: non lo approva lui');
+    // Cambiare password: serve quella attuale, poi si entra con la nuova.
+    assert.equal((await api('PUT', '/api/io/password', { attuale: 'sbagliata-davvero', nuova: 'nuova-password-lunga' })).stato, 403);
+    assert.equal((await api('PUT', '/api/io/password', { attuale: 'password-lunga-123', nuova: 'nuova-password-lunga' })).stato, 200);
+    cookie = '';
+    assert.equal((await api('POST', '/api/auth/entra', { email: 'collega@ente.example', password: 'password-lunga-123' })).stato, 401);
+    assert.equal((await api('POST', '/api/auth/entra', { email: 'collega@ente.example', password: 'nuova-password-lunga' })).stato, 200);
+    cookie = admin2;
+    assert.equal((await api('POST', `${S}/contenuti/${d.id}/stato`, { stato: 'programmato' })).stato, 200, 'lo approva l\'altra persona');
   });
 });

@@ -5,7 +5,7 @@ import Connettori, { SceltaAi } from './Connettori.jsx';
 import { Collegamenti } from './Memoria.jsx';
 import { usePercorso, impostaParametro, Link } from '../router.jsx';
 import { Logo } from '../ui.jsx';
-import { useOrg, useDati, Stati, Testata, Campo, useModulo, Errore, Invia, useIo, dataBreve, applicaTema, Copia } from '../ui.jsx';
+import { useOrg, useDati, Stati, Testata, Campo, useModulo, Errore, Invia, useIo, dataBreve, applicaTema, Copia, CampoPassword } from '../ui.jsx';
 
 const RUOLI = { admin: 'Amministratore', membro: 'Membro', lettore: 'Sola lettura' };
 
@@ -91,6 +91,24 @@ function Aspetto() {
       {admin && pref.dati && <label className="scelta"><input type="checkbox" checked={pref.dati.primi_passi !== false} onChange={primi} /><span>Mostra i primi passi nel menu</span></label>}</section>);
 }
 
+// La propria password: serve quella attuale. Gli altri computer dove eri entrato escono.
+function Password() {
+  const [fatto, setFatto] = useState(false);
+  const m = useModulo({ attuale: '', nuova: '', conferma: '' }, async v => {
+    if (v.nuova !== v.conferma) throw new Error('Le due password nuove non sono uguali.');
+    await api('/io/password', { metodo: 'PUT', dati: { attuale: v.attuale, nuova: v.nuova } });
+    m.setV({ attuale: '', nuova: '', conferma: '' }); setFatto(true);
+  });
+  return (
+    <form className="foglio modulo" onSubmit={m.manda}><h2 className="sezione__titolo">Password</h2>
+      <CampoPassword etichetta="Password attuale" {...m.campo('attuale', { required: true, autoComplete: 'current-password' })} />
+      <CampoPassword etichetta="Password nuova" aiuto="Almeno 12 caratteri. Gli altri computer dove sei entrato escono." {...m.campo('nuova', { required: true, minLength: 12, maxLength: 72, autoComplete: 'new-password' })} />
+      <CampoPassword etichetta="Conferma la password nuova" {...m.campo('conferma', { required: true, autoComplete: 'new-password' })} />
+      <Errore testo={m.errore} />
+      <div className="modulo__azioni"><Invia attesa={m.attesa}>Cambia password</Invia>{fatto && <span className="tabella__meta" role="status">Password cambiata.</span>}</div>
+    </form>);
+}
+
 function Organizzazioni() {
   const { elenco, scegli } = useOrg();
   return (
@@ -122,7 +140,7 @@ export default function Impostazioni() {
     <div className="schede" role="tablist" aria-label="Sezioni delle impostazioni">
       {sezioni.map(([k, n]) => <button key={k} type="button" role="tab" className="scheda" aria-selected={k === chiave} onClick={() => impostaParametro('sezione', k)}>{n}</button>)}
     </div>
-    {chiave === 'tema' && <Aspetto />}
+    {chiave === 'tema' && <><Aspetto /><Password /></>}
     {chiave === 'persone' && <Utenti />}
     {chiave === 'organizzazioni' && <Organizzazioni />}
     {chiave === 'collegamenti' && <Connettori />}

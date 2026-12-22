@@ -196,6 +196,11 @@ rotta('POST', '/api/iscriviti/:lid', 'pubblico', async ({ env, db, p, corpo, req
   const ip = 'iscriviti:' + (req.headers.get('x-jazz-ip') || ''), ora = Date.now();
   if ((await db.prepare('SELECT count(*) AS n FROM tentativi WHERE chiave = ? AND quando > ?').bind(ip, ora - 36e5).first()).n >= 5) throw new Errore('Troppe iscrizioni da qui: riprova tra un\'ora.', 429);
   await db.prepare('INSERT INTO tentativi (chiave, quando) VALUES (?, ?)').bind(ip, ora).run();
+  // Una richiesta di conferma al giorno per email: il modulo non diventa un modo per riempire la casella di qualcun altro. La risposta è la stessa, per non dire chi è già iscritto.
+  const perEmail = 'iscriviti-email:' + l.id + ':' + email;
+  await db.prepare("DELETE FROM tentativi WHERE quando < ? AND chiave LIKE 'iscriviti%'").bind(ora - 864e5).run();
+  if ((await db.prepare('SELECT 1 FROM tentativi WHERE chiave = ?').bind(perEmail).first())) return json({ ok: true });
+  await db.prepare('INSERT INTO tentativi (chiave, quando) VALUES (?, ?)').bind(perEmail, ora).run();
   const org = { id: l.org_id, slug: l.slug, nome: l.ente };
   await aggiungi(env, db, org, l, [{ email, nome: testo(corpo.nome, 'nome', { max: 200 }), consenso_data: oggiRoma(), consenso_fonte: "Modulo d'iscrizione online", stato: 'in_attesa' }]);
   if (!l.listmonk_id && env.LISTMONK_URL) await assicuraLista(env, db, org, l);

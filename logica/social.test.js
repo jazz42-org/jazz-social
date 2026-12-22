@@ -110,3 +110,13 @@ test('tabelle: OpenDocument con celle ripetute', async () => {
   assert.deepEqual(await righeDaFile('contatti.ods', file), [['Email', '', '', 'Nome'], ['anna@example.com', '', '', 'Anna']]);
   await assert.rejects(righeDaFile('vecchio.xls', new Uint8Array(4)), /\.xlsx/);
 });
+
+test('tabelle: un Excel fatto apposta (colonna ZZZZZ, carattere impossibile) non riempie la memoria', async () => {
+  const file = await zip({
+    'xl/worksheets/sheet1.xml': '<worksheet><sheetData>' + '<row><c r="A1"><v>a&#9999999;</v></c><c r="ZZZZZ1"><v>x</v></c></row>'.repeat(20) + '</sheetData></worksheet>',
+  });
+  const prima = process.memoryUsage().heapUsed, righe = await righeDaFile('trappola.xlsx', file);
+  assert.equal(righe.length, 20);
+  assert.deepEqual(righe[0], ['a\ufffd']);
+  assert.ok(process.memoryUsage().heapUsed - prima < 50 * 1024 * 1024);
+});

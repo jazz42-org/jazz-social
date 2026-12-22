@@ -51,7 +51,7 @@ rotta('GET', '/api/org/:slug/contenuti/:cid', 'org', async ({ db, org, p, utente
   const c = await contenuto(db, org, p.cid);
   const nome = async uid => uid ? (await db.prepare('SELECT nome FROM utenti WHERE id = ?').bind(uid).first())?.nome : null;
   c.mandato_nome = await nome(c.mandato_da); c.approvato_nome = await nome(c.approvato_da);
-  c.approva_altri = c.stato === 'approvare' && !(await puoApprovare(db, org, c, utente));
+  c.approva_altri = ['approvare', 'errore'].includes(c.stato) && !(await puoApprovare(db, org, c, utente));
   c.note = (await db.prepare('SELECT n.id, n.testo, n.creata, u.nome FROM note n LEFT JOIN utenti u ON u.id = n.utente_id WHERE n.contenuto_id = ? ORDER BY n.creata').bind(c.id).all()).results;
   c.problemi = problemi(c);
   return c;
@@ -62,11 +62,13 @@ rotta('POST', '/api/org/:slug/contenuti', 'scrive', async ({ db, org, corpo, ute
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`).bind(org.id, c.tipo, c.titolo, c.testo, JSON.stringify(c.canali), JSON.stringify(c.account), c.quando, c.link, JSON.stringify(c.immagini), stato,
     c.responsabile_id ?? utente.id, c.oggetto, c.anteprima, c.lista_id, c.firma_id, c.campagna, utente.id).first());
 });
-rotta('PUT', '/api/org/:slug/contenuti/:cid', 'scrive', async ({ db, org, p, corpo }) => {
+rotta('PUT', '/api/org/:slug/contenuti/:cid', 'scrive', async ({ db, org, p, corpo, utente }) => {
   const vecchio = await contenuto(db, org, p.cid);
   // Quello che è già in Postiz o listmonk si cambia solo dopo averlo ritirato (riportandolo in bozza).
   if (['programmato', 'pubblicato'].includes(vecchio.stato)) throw new Errore(vecchio.stato === 'pubblicato' ? 'È già pubblicato: non si cambia più.' : 'È programmato: riportalo in bozza per cambiarlo.', 409);
   const c = await campi(db, org, { ...vecchio, ...corpo });
+  // Quattro occhi: chi cambia un post già mandato in approvazione (o in errore) ne diventa l'autore, quindi lo approva qualcun altro.
+  if (['approvare', 'errore'].includes(vecchio.stato)) await db.prepare('UPDATE contenuti SET mandato_da = ?, approvato_da = NULL WHERE id = ?').bind(utente.id, vecchio.id).run();
   return leggi(await db.prepare(`UPDATE contenuti SET tipo = ?, titolo = ?, testo = ?, canali = ?, account = ?, quando = ?, link = ?, immagini = ?, responsabile_id = ?, oggetto = ?, anteprima = ?,
     lista_id = ?, firma_id = ?, campagna = ?, aggiornato = datetime('now') WHERE id = ? RETURNING *`).bind(c.tipo, c.titolo, c.testo, JSON.stringify(c.canali), JSON.stringify(c.account), c.quando, c.link,
     JSON.stringify(c.immagini), c.responsabile_id, c.oggetto, c.anteprima, c.lista_id, c.firma_id, c.campagna, vecchio.id).first());
@@ -85,6 +87,9 @@ rotta('POST', '/api/org/:slug/contenuti/:cid/note', 'scrive', async ({ db, org, 
 });
 
 // Approvazione a quattro occhi: chi ha mandato in approvazione non approva, a meno che nell'organizzazione non ci sia nessun altro che scrive.
+// listmonk legge oggetto e testo come modello Go ({{ ... }}): dal testo dell'ente le graffe doppie arrivano come caratteri, mai come comandi.
+const senzaModello = s => s.replaceAll('{{', '&#123;&#123;').replaceAll('}}', '&#125;&#125;');
+
 async function puoApprovare(db, org, c, utente) {
   if (c.mandato_da !== utente.id) return true;
   const altri = await db.prepare(`SELECT count(*) AS n FROM utenti u WHERE u.attivo = 1 AND u.ruolo != 'lettore' AND u.id != ?1
@@ -100,7 +105,7 @@ async function approva(db, org, c, utente) {
 rotta('POST', '/api/org/:slug/contenuti/:cid/stato', 'scrive', async ({ env, db, org, p, corpo, url, utente }) => {
   const c = await contenuto(db, org, p.cid), a = passa(c.stato, scelta(corpo.stato, Object.keys(STATI), 'Stato'));
   if (a === 'pubblicato' || a === 'errore') throw new Errore('Questo stato lo mette JazzSocial quando arriva l\'esito.', 409);
-  if (c.stato === 'approvare' && a === 'programmato') await approva(db, org, c, utente);
+  if (['approvare', 'errore'].includes(c.stato) && a === 'programmato') await approva(db, org, c, utente);
   if (a === 'approvare') await db.prepare('UPDATE contenuti SET mandato_da = ?, approvato_da = NULL WHERE id = ?').bind(utente.id, c.id).run();
   if (a === 'bozza' || a === 'idea') await db.prepare('UPDATE contenuti SET approvato_da = NULL WHERE id = ?').bind(c.id).run();
   let esterno = c.esterno;
@@ -135,7 +140,7 @@ async function linkBrevi(db, org, c, canali, origine) {
   for (const l of linkPerCanali(c.link, campagna, canali)) {
     let r = await db.prepare('SELECT codice FROM link WHERE org_id = ? AND contenuto_id = ? AND sorgente = ? AND url = ?').bind(org.id, c.id, l.sorgente, l.url).first();
     if (!r) r = await db.prepare('INSERT INTO link (org_id, codice, url, campagna, sorgente, mezzo, contenuto_id) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING codice')
-      .bind(org.id, token().slice(0, 8), l.url, nomeCampagna(campagna), l.sorgente, l.mezzo, c.id).first();
+      .bind(org.id, token().slice(0, 16), l.url, nomeCampagna(campagna), l.sorgente, l.mezzo, c.id).first();
     out[l.canale] = `${origine}/l/${r.codice}`;
   }
   return out;
@@ -152,8 +157,8 @@ async function invia(env, db, org, c, { origine, adesso = false }) {
     const lid = await assicuraLista(env, db, org, lista);
     const firma = c.firma_id && await db.prepare('SELECT testo FROM firme WHERE id = ? AND org_id = ?').bind(c.firma_id, org.id).first();
     const link = (await linkBrevi(db, org, c, ['newsletter'], origine)).newsletter;
-    const corpo = html(c.testo) + (link ? `<p><a href="${link}">${link}</a></p>` : '') + (firma ? `<hr>${html(firma.testo)}` : '');
-    const k = (await listmonk(env, 'POST', '/campaigns', { name: `${org.nome} · ${c.titolo}`.slice(0, 200), subject: c.oggetto, lists: [lid], type: 'regular',
+    const corpo = senzaModello(html(c.testo)) + (link ? `<p><a href="${link}">${link}</a></p>` : '') + (firma ? `<hr>${senzaModello(html(firma.testo))}` : '');
+    const k = (await listmonk(env, 'POST', '/campaigns', { name: `${org.nome} · ${c.titolo}`.slice(0, 200), subject: String(c.oggetto || '').replaceAll('{{', '{ {'), lists: [lid], type: 'regular',
       content_type: 'html', body: corpo, messenger: 'email', ...(!adesso && { send_at: quando }) })).data;
     await listmonk(env, 'PUT', `/campaigns/${k.id}/status`, { status: adesso ? 'running' : 'scheduled' });
     return { listmonk: k.id };
