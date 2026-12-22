@@ -1,0 +1,8 @@
+node_modules
+dati
+.env
+.env.*
+!.env.example
+app/dist
+.git
+*.log

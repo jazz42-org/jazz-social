@@ -1,0 +1,163 @@
+# JazzSocial con i suoi due vicini: Postiz (pubblica sui social) e listmonk (manda le newsletter).
+# Postiz e listmonk sono AGPL e girano nei loro contenitori, con le loro immagini ufficiali: JazzSocial (MIT) parla con loro solo dalle API.
+# Versioni fissate: si aggiornano a mano, leggendo prima le note di rilascio. Tutte le porte ascoltano solo su 127.0.0.1:
+# per aprirle al mondo serve un proxy con https davanti (vedi README).
+# I segreti vengono dal file .env, che crea ./prepara.sh.
+
+services:
+  jazzsocial:
+    build: .
+    image: jazzsocial:locale
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      POSTIZ_URL: http://postiz:5000
+      LISTMONK_URL: http://listmonk:9000
+    ports: ["127.0.0.1:${PORTA_JAZZSOCIAL:-5200}:5200"]
+    volumes: [jazzsocial-dati:/app/dati]
+    networks: [jazz]
+    depends_on: [listmonk]
+
+  # --- listmonk: newsletter ---
+  listmonk:
+    image: listmonk/listmonk:v6.2.0
+    restart: unless-stopped
+    command: [sh, -c, "./listmonk --install --idempotent --yes --config '' && ./listmonk --upgrade --yes --config '' && ./listmonk --config ''"]
+    environment:
+      LISTMONK_app__address: 0.0.0.0:9000
+      LISTMONK_db__host: listmonk-db
+      LISTMONK_db__port: 5432
+      LISTMONK_db__user: listmonk
+      LISTMONK_db__password: ${LISTMONK_DB_PASSWORD:?manca nel file .env: esegui ./prepara.sh}
+      LISTMONK_db__database: listmonk
+      LISTMONK_db__ssl_mode: disable
+      LISTMONK_ADMIN_USER: ${LISTMONK_ADMIN_USER:-admin}
+      LISTMONK_ADMIN_PASSWORD: ${LISTMONK_ADMIN_PASSWORD:?manca nel file .env: esegui ./prepara.sh}
+      TZ: Europe/Rome
+    ports: ["127.0.0.1:${PORTA_LISTMONK:-9000}:9000"]
+    volumes: [listmonk-uploads:/listmonk/uploads]
+    networks: [jazz]
+    depends_on:
+      listmonk-db: { condition: service_healthy }
+  listmonk-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_USER: listmonk, POSTGRES_PASSWORD: "${LISTMONK_DB_PASSWORD}", POSTGRES_DB: listmonk }
+    volumes: [listmonk-db:/var/lib/postgresql/data]
+    networks: [jazz]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U listmonk"], interval: 10s, timeout: 5s, retries: 6 }
+
+  # --- Postiz: social ---
+  postiz:
+    image: ghcr.io/gitroomhq/postiz-app:v2.30.1
+    restart: unless-stopped
+    environment:
+      MAIN_URL: ${POSTIZ_PUBBLICO:-http://localhost:4007}
+      FRONTEND_URL: ${POSTIZ_PUBBLICO:-http://localhost:4007}
+      NEXT_PUBLIC_BACKEND_URL: ${POSTIZ_PUBBLICO:-http://localhost:4007}/api
+      BACKEND_INTERNAL_URL: http://localhost:3000
+      JWT_SECRET: ${POSTIZ_JWT:?manca nel file .env: esegui ./prepara.sh}
+      DATABASE_URL: postgresql://postiz:${POSTIZ_DB_PASSWORD}@postiz-db:5432/postiz
+      REDIS_URL: redis://postiz-redis:6379
+      TEMPORAL_ADDRESS: temporal:7233
+      IS_GENERAL: "true"
+      # Dopo aver creato il tuo account in Postiz, metti POSTIZ_REGISTRAZIONE_CHIUSA=true nel .env e riavvia.
+      DISABLE_REGISTRATION: ${POSTIZ_REGISTRAZIONE_CHIUSA:-false}
+      RUN_CRON: "true"
+      STORAGE_PROVIDER: local
+      UPLOAD_DIRECTORY: /uploads
+      NEXT_PUBLIC_UPLOAD_DIRECTORY: /uploads
+      # Le chiavi delle app dei social (vedi README, "Collegare i social"): vuote, i social restano da collegare.
+      FACEBOOK_APP_ID: ${FACEBOOK_APP_ID:-}
+      FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
+      LINKEDIN_CLIENT_ID: ${LINKEDIN_CLIENT_ID:-}
+      LINKEDIN_CLIENT_SECRET: ${LINKEDIN_CLIENT_SECRET:-}
+      X_API_KEY: ${X_API_KEY:-}
+      X_API_SECRET: ${X_API_SECRET:-}
+      TIKTOK_CLIENT_ID: ${TIKTOK_CLIENT_ID:-}
+      TIKTOK_CLIENT_SECRET: ${TIKTOK_CLIENT_SECRET:-}
+      API_LIMIT: 30
+    ports: ["127.0.0.1:${PORTA_POSTIZ:-4007}:5000"]
+    volumes: [postiz-config:/config, postiz-uploads:/uploads]
+    networks: [jazz, temporal]
+    depends_on:
+      postiz-db: { condition: service_healthy }
+      postiz-redis: { condition: service_healthy }
+      temporal: { condition: service_healthy }
+  postiz-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_USER: postiz, POSTGRES_PASSWORD: "${POSTIZ_DB_PASSWORD:?manca nel file .env: esegui ./prepara.sh}", POSTGRES_DB: postiz }
+    volumes: [postiz-db:/var/lib/postgresql/data]
+    networks: [jazz]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postiz -d postiz"], interval: 10s, timeout: 5s, retries: 5 }
+  postiz-redis:
+    image: redis:7.2
+    restart: unless-stopped
+    volumes: [postiz-redis:/data]
+    networks: [jazz]
+    healthcheck: { test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"], interval: 10s, timeout: 5s, retries: 5 }
+
+  # --- Temporal: la coda dei lavori di Postiz (programmazione dei post) ---
+  temporal:
+    image: temporalio/auto-setup:1.28.1
+    restart: unless-stopped
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: ${TEMPORAL_DB_PASSWORD:?manca nel file .env: esegui ./prepara.sh}
+      POSTGRES_SEEDS: temporal-db
+      DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/temporal.yaml
+      ENABLE_ES: "true"
+      ES_SEEDS: temporal-elasticsearch
+      ES_VERSION: v7
+      TEMPORAL_NAMESPACE: default
+    volumes: [./docker/temporal:/etc/temporal/config/dynamicconfig:ro]
+    networks: [temporal]
+    depends_on:
+      temporal-db: { condition: service_healthy }
+      temporal-elasticsearch: { condition: service_healthy }
+    healthcheck: { test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "temporal:7233"], interval: 10s, timeout: 5s, retries: 10, start_period: 30s }
+  temporal-db:
+    image: postgres:16
+    restart: unless-stopped
+    environment: { POSTGRES_USER: temporal, POSTGRES_PASSWORD: "${TEMPORAL_DB_PASSWORD}" }
+    volumes: [temporal-db:/var/lib/postgresql/data]
+    networks: [temporal]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U temporal"], interval: 10s, timeout: 5s, retries: 5 }
+  temporal-elasticsearch:
+    image: elasticsearch:7.17.27
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      ES_JAVA_OPTS: -Xms256m -Xmx256m
+      xpack.security.enabled: "false"
+      cluster.routing.allocation.disk.watermark.low: 512mb
+      cluster.routing.allocation.disk.watermark.high: 256mb
+      cluster.routing.allocation.disk.watermark.flood_stage: 128mb
+    volumes: [temporal-es:/usr/share/elasticsearch/data]
+    networks: [temporal]
+    healthcheck: { test: ["CMD-SHELL", "curl -fsS 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' || exit 1"], interval: 10s, timeout: 10s, retries: 10, start_period: 60s }
+  # Solo per chi deve guardare dentro la coda: docker compose --profile debug up -d temporal-ui
+  temporal-ui:
+    profiles: [debug]
+    image: temporalio/ui:2.34.0
+    environment: { TEMPORAL_ADDRESS: "temporal:7233" }
+    ports: ["127.0.0.1:8080:8080"]
+    networks: [temporal]
+
+networks:
+  jazz:
+  temporal:
+
+volumes:
+  jazzsocial-dati:
+  listmonk-db:
+  listmonk-uploads:
+  postiz-db:
+  postiz-redis:
+  postiz-config:
+  postiz-uploads:
+  temporal-db:
+  temporal-es:

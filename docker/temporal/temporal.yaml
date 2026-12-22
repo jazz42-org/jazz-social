@@ -1,0 +1,4 @@
+# Configurazione di Temporal per Postiz: id lunghi fino a 255 caratteri.
+limit.maxIDLength:
+  - value: 255
+    constraints: {}
