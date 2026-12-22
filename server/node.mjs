@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Readable } from 'node:stream';
+import { createHash } from 'node:crypto';
 import app from './index.js';
 
 const RADICE = path.resolve(import.meta.dirname, '..');
@@ -74,7 +75,9 @@ const ASSETS = {
     const file = p.startsWith(DIST + path.sep) && fs.existsSync(p) && fs.statSync(p).isFile() ? p : path.join(DIST, 'index.html');
     if (!fs.existsSync(file)) return new Response('Interfaccia non costruita: esegui npm run build.', { status: 503 });
     const lunga = file.includes(`${path.sep}assets${path.sep}`);
-    const csp = file.endsWith('.html') ? { 'content-security-policy': "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" } : {};
+    // Gli script dentro la pagina (il tema scelto prima di disegnare) passano solo con la loro impronta: nessun altro script in linea.
+    const impronte = file.endsWith('.html') ? [...fs.readFileSync(file, 'utf8').matchAll(/<script>([^<]*)<\/script>/g)].map(m => ` 'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`).join('') : '';
+    const csp = file.endsWith('.html') ? { 'content-security-policy': `default-src 'self'; script-src 'self'${impronte}; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'` } : {};
     return new Response(fs.readFileSync(file), { headers: { 'content-type': TIPI[path.extname(file)] || 'application/octet-stream', 'cache-control': lunga ? 'public, max-age=31536000, immutable' : 'no-cache', ...csp } });
   },
 };
