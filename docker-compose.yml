@@ -42,7 +42,7 @@ services:
     depends_on:
       listmonk-db: { condition: service_healthy }
   listmonk-db:
-    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     restart: unless-stopped
     environment: { POSTGRES_USER: listmonk, POSTGRES_PASSWORD: "${LISTMONK_DB_PASSWORD}", POSTGRES_DB: listmonk }
     volumes: [listmonk-db:/var/lib/postgresql/data]
@@ -87,7 +87,7 @@ services:
       postiz-redis: { condition: service_healthy }
       temporal: { condition: service_healthy }
   postiz-db:
-    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
     restart: unless-stopped
     environment: { POSTGRES_USER: postiz, POSTGRES_PASSWORD: "${POSTIZ_DB_PASSWORD:?manca nel file .env, esegui ./prepara.sh}", POSTGRES_DB: postiz }
     volumes: [postiz-db:/var/lib/postgresql/data]
@@ -122,7 +122,7 @@ services:
       temporal-elasticsearch: { condition: service_healthy }
     healthcheck: { test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "temporal:7233"], interval: 10s, timeout: 5s, retries: 10, start_period: 30s }
   temporal-db:
-    image: postgres:16@sha256:ecbbbb0453093dc78b6b392958709fe7a7c631c1e860f0123ef4938c2c5246ea
+    image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     restart: unless-stopped
     environment: { POSTGRES_USER: temporal, POSTGRES_PASSWORD: "${TEMPORAL_DB_PASSWORD}" }
     volumes: [temporal-db:/var/lib/postgresql/data]
