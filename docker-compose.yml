@@ -95,7 +95,7 @@ services:
     networks: [jazz]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U postiz -d postiz"], interval: 10s, timeout: 5s, retries: 5 }
   postiz-redis:
-    image: redis:7.2@sha256:6a8e28edea75d4d5e9c98447447cc6c69f5ddb451f79177b10d76e877a6bdee5
+    image: redis:7.4@sha256:19f8c410eb398a34e767a57c9fd37cb9fb6e8c7b34439db8e8b856d861c10669
     restart: unless-stopped
     volumes: [postiz-redis:/data]
     networks: [jazz]
@@ -130,7 +130,7 @@ services:
     networks: [temporal]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U temporal"], interval: 10s, timeout: 5s, retries: 5 }
   temporal-elasticsearch:
-    image: elasticsearch:7.17.27@sha256:9a6443f55243f6acbfeb4a112d15eb3b9aac74bf25e0e39fa19b3ddd3a6879d0
+    image: elasticsearch:7.17.28@sha256:a06b03a2db8db2be43d3c3851e7bcebdd4fff79f4db08c7da6bad7a8776d3e15
     restart: unless-stopped
     environment:
       discovery.type: single-node
