@@ -41,6 +41,9 @@
 .scheda-post__lato { grid-area: lato; border-left: 1px solid var(--filetto); padding-left: var(--space-md); display: flex; flex-direction: column; gap: var(--space-sm); }
 .scheda-post__note { grid-area: note; border-left: 1px solid var(--filetto); padding-left: var(--space-md); align-self: start; }
 .azioni--colonna { flex-direction: column; align-items: stretch; }
+.voce__blocco { flex: none; display: inline-grid; place-items: center; width: 1rem; height: 1rem; border-radius: 50%; background: var(--urgente); color: var(--bianco); font: 700 .65rem/1 var(--font); }
+.problemi__titolo { margin: 0 0 var(--space-2xs); font-size: var(--text-sm); font-weight: 600; color: var(--urgente); }
+.azioni__pericolo { margin-top: var(--space-sm); padding-top: var(--space-sm); border-top: 1px solid var(--filetto); }
 .problemi { margin: 0; padding-left: 1.1rem; color: var(--urgente); font-size: var(--text-sm); }
 .note h3 { margin-top: 0; }
 .note ul { padding-left: 0; list-style: none; font-size: var(--text-sm); }
@@ -54,6 +57,11 @@
   .scheda-post__lato, .scheda-post__note { border-left: 0; padding-left: 0; }
   .scheda-post__lato { border-bottom: 1px solid var(--filetto); padding-bottom: var(--space-md); }
   .calendario td { height: 5rem; }
+  /* Su telefono: finestra a tutto schermo, azioni grandi una per riga, Salva sempre a portata in fondo. */
+  .finestra.finestra--larga { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; border: 0; padding: var(--space-md); }
+  .scheda-post__lato .btn { height: 44px; }
+  .scheda-post__modulo .modulo__azioni { position: sticky; bottom: calc(-1 * var(--space-md)); z-index: 1; flex-wrap: wrap; margin: 0 calc(-1 * var(--space-md)); padding: var(--space-xs) var(--space-md) var(--space-md); background: var(--bianco); border-top: 1px solid var(--filetto); }
+  .scheda-post__modulo .modulo__azioni .btn { flex: 1; height: 44px; }
 }
 .galleria { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--space-md); padding: 0; list-style: none; }
 .galleria__voce { display: flex; flex-direction: column; gap: 4px; background: var(--carta); border: 1px solid var(--filetto); border-radius: var(--r-md); padding: var(--space-xs); }
@@ -74,3 +82,4 @@
 /* Fonti di una lista: logo e nome con il loro spazio. */
 .fonte { display: flex; gap: var(--space-xs); align-items: flex-start; }
 .fonte > span:last-child { display: grid; }
+.passi-postiz { display: grid; gap: 2px; margin: 0 0 var(--space-sm); padding-left: 1.2rem; }

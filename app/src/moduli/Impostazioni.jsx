@@ -79,13 +79,16 @@ function Chiavi() {
 // Chiaro di default, come tutte le app Jazz; la scelta resta sul server e vale su ogni computer.
 function Aspetto() {
   const [tema, setTema] = useState(localStorage.getItem('jazz-tema') || 'chiaro');
+  const admin = useIo()?.ruolo === 'admin', pref = useDati(admin ? '/io/preferenze' : null);
+  const primi = async e => { await api('/io/preferenze', { metodo: 'PUT', dati: { primi_passi: e.target.checked } }); location.href = e.target.checked ? '/inizio' : location.href; };
   const scegli = t => { setTema(t); applicaTema(t); api('/io/preferenze', { metodo: 'PUT', dati: { tema: t } }).catch(() => {}); };
   return (
     <section className="foglio modulo"><h2 className="sezione__titolo">Aspetto</h2>
       <fieldset className="scelte scelte--riga"><legend className="campo__etichetta">Tema</legend>
         {[['chiaro', 'Chiaro'], ['scuro', 'Scuro'], ['sistema', 'Come il computer']].map(([k, n]) =>
           <label key={k} className="scelta"><input type="radio" name="tema" checked={tema === k} onChange={() => scegli(k)} /><span>{n}</span></label>)}
-      </fieldset></section>);
+      </fieldset>
+      {admin && pref.dati && <label className="scelta"><input type="checkbox" checked={pref.dati.primi_passi !== false} onChange={primi} /><span>Mostra i primi passi nel menu</span></label>}</section>);
 }
 
 function Organizzazioni() {

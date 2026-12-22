@@ -7,6 +7,7 @@ rotta('PUT', '/api/io/preferenze', 'utente', async ({ db, utente, corpo }) => {
   const vecchie = JSON.parse((await db.prepare('SELECT dati FROM preferenze WHERE utente_id = ?').bind(utente.id).first())?.dati || '{}');
   const nuove = { ...vecchie };
   if ('tema' in corpo) { if (!['chiaro', 'scuro', 'sistema'].includes(corpo.tema)) throw new Errore('Tema non valido.'); nuove.tema = corpo.tema; }
+  if ('primi_passi' in corpo) nuove.primi_passi = !!corpo.primi_passi;
   if ('ente' in corpo) nuove.ente = String(corpo.ente || '').slice(0, 60);
   await db.prepare('INSERT INTO preferenze (utente_id, dati) VALUES (?1, ?2) ON CONFLICT (utente_id) DO UPDATE SET dati = ?2').bind(utente.id, JSON.stringify(nuove)).run();
   return nuove;

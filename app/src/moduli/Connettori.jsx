@@ -94,7 +94,8 @@ function Social({ c, admin }) {
   const togli = async () => { if (!confirm('Scollegare Postiz? I post programmati restano in Postiz.')) return; await api(`/org/${org.slug}/connettori/postiz`, { metodo: 'DELETE' }); c.ricarica(); };
   return (<>
     <h3>Social</h3>
-    <p className="tabella__meta">I post partono da Postiz, installato accanto a JazzSocial. Per collegarlo: in Postiz apri Settings, poi Agents / Dev, e copia la chiave (in Postiz si chiama API Key: Postiz è in inglese).</p>
+    <p className="tabella__meta">I post partono da Postiz, installato accanto a JazzSocial. Postiz è in inglese: i nomi dei menu restano i suoi.</p>
+    {!pz && <ol className="passi-postiz tabella__meta"><li>Apri Postiz ed entra con il tuo account.</li><li>Nel menu apri <strong>Settings</strong>, poi la scheda <strong>Agents / Dev</strong>.</li><li>Accanto ad <strong>API Key</strong> premi <strong>Copy</strong>.</li><li>Torna qui, premi Collega accanto a Postiz e incolla la chiave.</li></ol>}
     <ul className="connettori">
       <Voce logo="postiz" titolo="Postiz" admin={admin} collegato={!!pz} dettaglio={pz ? `chiave ${pz.fine}` : 'la chiave di Postiz'} togli={togli}>
         <Collega tipo="postiz" fatto={c.ricarica} campi={[['chiave', 'Chiave di Postiz', 'segreto']]} />

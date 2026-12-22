@@ -1,5 +1,5 @@
 // Piano editoriale: calendario del mese (agenda su telefono) o tabella, la scheda di un post o di una newsletter, la proposta del mese con l'AI.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { usePercorso, impostaParametro, Link } from '../router.jsx';
 import { useOrg, useDati, Stati, Testata, Campo, Finestra, useModulo, Errore, Invia, usePuoScrivere, Scrive } from '../ui.jsx';
@@ -31,6 +31,7 @@ export default function Piano() {
   const d = useDati(`/org/${org.slug}/contenuti?da=${mese}-01&a=${sposta(mese, 1)}-01`, [org.slug]);
   const aperto = parametri.get('apri'), [nuovo, setNuovo] = useState(null), [ai, setAi] = useState(false), [nome, setNome] = useState('');
   const chiudi = () => { setNuovo(null); setNome(''); impostaParametro('apri', ''); d.ricarica(); };
+  const guardia = useRef('');
   const nuovoIl = q => setNuovo({ tipo: 'post', quando: orarioProposto(q) });
   return (<>
     <Testata titolo="Piano editoriale" sotto={`${MESI[+mese.slice(5) - 1]} ${mese.slice(0, 4)}: post e newsletter nello stesso calendario.`}
@@ -51,18 +52,19 @@ export default function Piano() {
     <Stati stato={{ ...d, dati: d.dati && { lista: d.dati } }} vuoto={null}>{({ lista }) => vista === 'tabella'
       ? (lista.length ? <Tabella lista={lista} /> : <div className="vuoto"><p>Nessun contenuto in questo mese: crea un post o fai proporre il piano all'AI.</p></div>)
       : <><Calendario mese={mese} lista={lista} nuovo={nuovoIl} /><Agenda lista={lista} /></>}</Stati>
-    <Finestra aperta={!!aperto || !!nuovo} chiudi={chiudi} titolo={nuovo ? (nuovo.tipo === 'newsletter' ? 'Nuova newsletter' : 'Nuovo post') : nome || 'Post'} larga>
-      <Scheda id={aperto} iniziali={nuovo} chiudi={chiudi} nome={setNome} creato={id => { setNuovo(null); impostaParametro('apri', id); }} />
+    <Finestra aperta={!!aperto || !!nuovo} chiudi={chiudi} titolo={nuovo ? (nuovo.tipo === 'newsletter' ? 'Nuova newsletter' : 'Nuovo post') : nome || 'Post'} larga guardia={guardia}>
+      <Scheda id={aperto} iniziali={nuovo} chiudi={chiudi} nome={setNome} guardia={guardia} creato={id => { setNuovo(null); impostaParametro('apri', id); }} />
     </Finestra>
     <Finestra aperta={ai} chiudi={() => setAi(false)} titolo="Proponi il piano del mese">
       <ProponiPiano mese={mese} annulla={() => setAi(false)} fatto={() => { setAi(false); d.ricarica(); }} /></Finestra>
   </>);
 }
 
-// Lo stato si legge dal colore, dalla legenda sotto e, per chi usa il lettore di schermo, dalla parola nascosta.
+// Lo stato si legge dal colore, dalla legenda sotto e, per chi usa il lettore di schermo, dalla parola nascosta. Il "!" segna cosa va sistemato prima di programmare.
 const Voce = ({ c, className }) => (
-  <button type="button" className={`${className} tag--${COLORE[c.stato]}`} title={`${STATI[c.stato]}: ${c.titolo}`} onClick={() => impostaParametro('apri', c.id)}>
-    <Canali c={c} /><span className="voce__titolo">{ora(c.quando)} {c.titolo}</span><span className="visually-hidden">, {STATI[c.stato]}</span></button>);
+  <button type="button" className={`${className} tag--${COLORE[c.stato]}`} title={`${STATI[c.stato]}${c.blocchi ? ', da sistemare' : ''}: ${c.titolo}`} onClick={() => impostaParametro('apri', c.id)}>
+    {c.blocchi > 0 && <span className="voce__blocco" aria-hidden="true">!</span>}
+    <Canali c={c} /><span className="voce__titolo">{ora(c.quando)} {c.titolo}</span><span className="visually-hidden">, {STATI[c.stato]}{c.blocchi > 0 && ', da sistemare'}</span></button>);
 
 function Calendario({ mese, lista, nuovo }) {
   const oggi = oggiRoma(), puo = usePuoScrivere();
@@ -74,7 +76,8 @@ function Calendario({ mese, lista, nuovo }) {
           {perGiorno(q).map(c => <Voce key={c.id} c={c} className="calendario__post" />)}
           {puo && <button type="button" className="calendario__aggiungi" onClick={() => nuovo(q)} aria-label={`Nuovo post il ${+q.slice(8)}`}>+</button>}</>}
       </td>)}</tr>)}</tbody></table>
-    <p className="legenda"><span className="tabella__meta">Stati:</span>{['idea', 'bozza', 'approvare', 'programmato', 'pubblicato', 'errore'].map(s => <Stato key={s} s={s} />)}</p>
+    <p className="legenda"><span className="tabella__meta">Stati:</span>{['idea', 'bozza', 'approvare', 'programmato', 'pubblicato', 'errore'].map(s => <Stato key={s} s={s} />)}
+      <span className="tabella__meta"><span className="voce__blocco" aria-hidden="true">!</span> da sistemare</span></p>
   </div>);
 }
 
@@ -82,7 +85,7 @@ function Calendario({ mese, lista, nuovo }) {
 function Agenda({ lista }) {
   const giorni = [...new Set(lista.filter(c => c.quando).map(c => c.quando.slice(0, 10)))].sort(), senza = lista.filter(c => !c.quando);
   if (!giorni.length && !senza.length) return <div className="agenda vuoto"><p>Nessun contenuto in questo mese: crea un post o fai proporre il piano all'AI.</p></div>;
-  const gruppo = (titolo, voci) => <li key={titolo}><h3 className="agenda__giorno">{titolo}</h3>
+  const gruppo = (titolo, voci) => <li key={titolo}><h2 className="agenda__giorno">{titolo}</h2>
     {voci.map(c => <div key={c.id} className="agenda__riga"><Voce c={c} className="agenda__post" /><Stato s={c.stato} /></div>)}</li>;
   return <ul className="agenda">{giorni.map(q => gruppo(giornoLungo(q), lista.filter(c => c.quando?.slice(0, 10) === q)))}{senza.length > 0 && gruppo('Senza data', senza)}</ul>;
 }
@@ -94,24 +97,24 @@ function Tabella({ lista }) {
       <tbody>{lista.map(c => <tr key={c.id} className="riga--cliccabile" onClick={() => impostaParametro('apri', c.id)}>
         <td>{giornoBreve(c.quando)}</td><td><Canali c={c} /></td>
         <td><button type="button" className="btn btn--testo tabella__titolo" onClick={() => impostaParametro('apri', c.id)}>{c.titolo}</button>{c.errore && <span className="tabella__meta">{c.errore}</span>}</td>
-        <td><Stato s={c.stato} /></td><td>{c.responsabile || '—'}</td></tr>)}</tbody>
+        <td><Stato s={c.stato} />{c.blocchi > 0 && <> <span className="tag tag--rosso">Da sistemare</span></>}</td><td>{c.responsabile || '—'}</td></tr>)}</tbody>
     </table>);
 }
 
 // La scheda: dati del contenuto, azioni di stato, AI, note. La stessa per post e newsletter.
-export function Scheda({ id, iniziali, chiudi, creato, nome }) {
+export function Scheda({ id, iniziali, chiudi, creato, nome, guardia }) {
   const { org } = useOrg();
   const c = useDati(id ? `/org/${org.slug}/contenuti/${id}` : null, [id]);
   useEffect(() => { if (c.dati) nome?.(c.dati.titolo); }, [c.dati?.titolo]);
   if (id && !c.dati) return <Stati stato={c} vuoto={null}>{() => null}</Stati>;
-  return <Modulo key={c.dati?.id || 'nuovo'} c={c.dati} iniziali={iniziali} ricarica={c.ricarica} chiudi={chiudi} creato={creato} />;
+  return <Modulo key={c.dati?.id || 'nuovo'} c={c.dati} iniziali={iniziali} ricarica={c.ricarica} chiudi={chiudi} creato={creato} guardia={guardia} />;
 }
 
 // I campi che il modulo può cambiare: se differiscono dal salvato, il modulo ha modifiche non salvate.
 const CAMPI = ['tipo', 'titolo', 'testo', 'canali', 'account', 'quando', 'link', 'immagini', 'responsabile_id', 'oggetto', 'anteprima', 'lista_id', 'firma_id', 'campagna'];
 const norma = x => Array.isArray(x) ? JSON.stringify(x) : String(x ?? '');
 
-function Modulo({ c, iniziali, ricarica, chiudi, creato }) {
+function Modulo({ c, iniziali, ricarica, chiudi, creato, guardia }) {
   const { org } = useOrg(), puo = usePuoScrivere();
   const fermo = c && ['programmato', 'pubblicato'].includes(c.stato);
   const m = useModulo({ tipo: 'post', canali: [], account: [], immagini: [], titolo: '', testo: '', ...iniziali, ...c }, async v => {
@@ -128,6 +131,9 @@ function Modulo({ c, iniziali, ricarica, chiudi, creato }) {
   const liste = useDati(newsletter ? `/org/${org.slug}/liste` : null, [newsletter]), firme = useDati(newsletter ? `/org/${org.slug}/firme` : null, [newsletter]);
   const [errore, setErrore] = useState(''), [attesa, setAttesa] = useState('');
   const sporco = !!c && !fermo && CAMPI.some(k => norma(m.v[k]) !== norma(c[k]));
+  // La finestra chiede conferma prima di chiudere se qualcosa andrebbe perso.
+  const daPerdere = sporco || (!c && !!(m.v.titolo || m.v.testo));
+  useEffect(() => { if (guardia) guardia.current = daPerdere ? `Chiudere senza salvare «${m.v.titolo || 'il nuovo contenuto'}»? Le modifiche si perdono.` : ''; }, [daPerdere, m.v.titolo]);
   // Le azioni di stato salvano prima le modifiche: si approva sempre quello che si vede.
   const azione = async (nome, f) => {
     setErrore(''); setAttesa(nome);
@@ -144,8 +150,9 @@ function Modulo({ c, iniziali, ricarica, chiudi, creato }) {
 
   // Problemi che solo il browser conosce (canali e account in Postiz); quelli del testo li calcola il server sul salvato.
   const scelti = k => { const tutti = diCanale(k), s = tutti.filter(i => m.v.account.includes(i.id)); return s.length ? s : tutti.length === 1 ? tutti : []; };
+  const spenti = newsletter ? [] : m.v.canali.filter(k => !pronto(k)).map(k => CANALI[k]);
   const avvisi = newsletter ? [] : [
-    ...m.v.canali.filter(k => !pronto(k)).map(k => `${CANALI[k]} non è collegato: collegalo in Impostazioni, Collegamenti, oppure toglilo.`),
+    ...(spenti.length ? [<>{spenti.join(', ')} {spenti.length === 1 ? 'non è collegato' : 'non sono collegati'}: <Link a="/impostazioni?sezione=collegamenti">collegali in Collegamenti</Link>, oppure toglili dai canali.</>] : []),
     ...m.v.canali.filter(k => pronto(k) && collegati.dati && !scelti(k).length).map(k => `Scegli su quale account ${CANALI[k]} pubblicare.`)];
   const problemi = [...avvisi, ...(sporco ? [] : c?.problemi || [])];
   const lista = (liste.dati || []).find(l => String(l.id) === String(m.v.lista_id));
@@ -154,7 +161,8 @@ function Modulo({ c, iniziali, ricarica, chiudi, creato }) {
     ? `Mandare «${m.v.oggetto || m.v.titolo}» adesso ${lista ? `a ${lista.attivi} ${lista.attivi === 1 ? 'persona' : 'persone'} della lista «${lista.nome}»` : 'alla lista scelta'}? Non si può annullare.`
     : `Pubblicare «${m.v.titolo}» adesso su ${dove}?${c.stato === 'approvare' ? ' Lo approvi e salta la programmazione.' : ''} Non si può annullare.`)
     && azione('ora', () => api(`/org/${org.slug}/contenuti/${c.id}/ora`, { metodo: 'POST' }));
-  const bloccato = !!attesa || avvisi.length > 0;
+  const altri = !!c?.approva_altri; // l'ha mandato in approvazione questa persona: approva qualcun altro
+  const bloccato = !!attesa || avvisi.length > 0 || altri;
   const principale = { idea: 'bozza', errore: 'bozza', bozza: 'approvare' }[c?.stato];
 
   return (
@@ -202,7 +210,10 @@ function Modulo({ c, iniziali, ricarica, chiudi, creato }) {
         {c.errore && <p className="errore-campo">{c.errore}</p>}
         {c.esito?.link?.map(l => <p key={l}><a href={l} target="_blank" rel="noreferrer">Vedi il post pubblicato</a></p>)}
         {c.esito?.inviate != null && <p className="tabella__meta">Inviata a {c.esito.inviate} persone.</p>}
-        {problemi.length > 0 && !fermo && <ul className="problemi" aria-label="Da sistemare prima di programmare">{problemi.map(p => <li key={p}>{p}</li>)}</ul>}
+        {c.mandato_nome && c.stato === 'approvare' && <p className="tabella__meta">Mandato in approvazione da {c.mandato_nome}.</p>}
+        {c.approvato_nome && ['programmato', 'pubblicato', 'errore'].includes(c.stato) && <p className="tabella__meta">Approvato da {c.approvato_nome}.</p>}
+        <div aria-live="polite">{problemi.length > 0 && !fermo && <><p className="problemi__titolo">Da sistemare prima di programmare</p><ul className="problemi">{problemi.map((p, i) => <li key={i}>{p}</li>)}</ul></>}</div>
+        {altri && <p className="tabella__meta">Lo approva un'altra persona: l'hai mandato tu in approvazione.</p>}
         {puo && <div className="azioni azioni--colonna">
           {['idea', 'errore'].includes(c.stato) && <button type="button" className={'btn' + (principale === 'bozza' ? ' btn--primario' : '')} onClick={() => stato('bozza')} disabled={!!attesa}>{attesa === 'bozza' ? 'Un momento…' : 'Diventa bozza'}</button>}
           {['idea', 'bozza'].includes(c.stato) && <button type="button" className={'btn' + (principale === 'approvare' ? ' btn--primario' : '')} onClick={() => stato('approvare')} disabled={!!attesa}>{attesa === 'approvare' ? 'Un momento…' : 'Manda in approvazione'}</button>}
@@ -210,8 +221,8 @@ function Modulo({ c, iniziali, ricarica, chiudi, creato }) {
           {c.stato === 'approvare' && <button type="button" className="btn btn--testo" onClick={subito} disabled={bloccato}>{attesa === 'ora' ? 'Pubblico…' : newsletter ? 'Approva e manda subito' : 'Approva e pubblica subito'}</button>}
           {c.stato === 'programmato' && <button type="button" className="btn" onClick={subito} disabled={!!attesa}>{attesa === 'ora' ? 'Pubblico…' : newsletter ? 'Manda ora' : 'Pubblica ora'}</button>}
           {['approvare', 'programmato', 'errore'].includes(c.stato) && <button type="button" className="btn btn--testo" onClick={() => stato('bozza')} disabled={!!attesa}>{c.stato === 'programmato' ? 'Ritira e riporta in bozza' : 'Riporta in bozza'}</button>}
-          <button type="button" className="btn btn--testo btn--pericolo" onClick={togli}>Cancella</button>
         </div>}
+        {puo && <div className="azioni__pericolo"><button type="button" className="btn btn--testo btn--pericolo" onClick={togli}>Cancella</button></div>}
         <Errore testo={errore} />
       </aside>}
       {c && <Note c={c} ricarica={ricarica} />}

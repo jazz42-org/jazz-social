@@ -44,10 +44,14 @@ rotta('GET', '/api/org/:slug/contenuti', 'org', async ({ db, org, url }) => {
   const da = url.searchParams.get('da'), a = url.searchParams.get('a');
   const { results } = await db.prepare(`SELECT c.*, u.nome AS responsabile FROM contenuti c LEFT JOIN utenti u ON u.id = c.responsabile_id
     WHERE c.org_id = ?1 AND (?2 IS NULL OR c.quando >= ?2 OR c.quando IS NULL) AND (?3 IS NULL OR c.quando < ?3 OR c.quando IS NULL) ORDER BY c.quando IS NULL, c.quando`).bind(org.id, da, a).all();
-  return results.map(leggi);
+  // Quanti blocchi ha ogni bozza o post da approvare: si vedono anche senza aprirlo.
+  return results.map(leggi).map(c => ({ ...c, blocchi: ['bozza', 'approvare'].includes(c.stato) ? problemi(c).length : 0 }));
 });
-rotta('GET', '/api/org/:slug/contenuti/:cid', 'org', async ({ db, org, p }) => {
+rotta('GET', '/api/org/:slug/contenuti/:cid', 'org', async ({ db, org, p, utente }) => {
   const c = await contenuto(db, org, p.cid);
+  const nome = async uid => uid ? (await db.prepare('SELECT nome FROM utenti WHERE id = ?').bind(uid).first())?.nome : null;
+  c.mandato_nome = await nome(c.mandato_da); c.approvato_nome = await nome(c.approvato_da);
+  c.approva_altri = c.stato === 'approvare' && !(await puoApprovare(db, org, c, utente));
   c.note = (await db.prepare('SELECT n.id, n.testo, n.creata, u.nome FROM note n LEFT JOIN utenti u ON u.id = n.utente_id WHERE n.contenuto_id = ? ORDER BY n.creata').bind(c.id).all()).results;
   c.problemi = problemi(c);
   return c;
@@ -80,19 +84,35 @@ rotta('POST', '/api/org/:slug/contenuti/:cid/note', 'scrive', async ({ db, org, 
   return { ok: true };
 });
 
+// Approvazione a quattro occhi: chi ha mandato in approvazione non approva, a meno che nell'organizzazione non ci sia nessun altro che scrive.
+async function puoApprovare(db, org, c, utente) {
+  if (c.mandato_da !== utente.id) return true;
+  const altri = await db.prepare(`SELECT count(*) AS n FROM utenti u WHERE u.attivo = 1 AND u.ruolo != 'lettore' AND u.id != ?1
+    AND (u.ruolo = 'admin' OR u.id IN (SELECT utente_id FROM utenti_org WHERE org_id = ?2))`).bind(utente.id, org.id).first();
+  return !altri.n;
+}
+async function approva(db, org, c, utente) {
+  if (!await puoApprovare(db, org, c, utente)) throw new Errore('Lo approva un\'altra persona: chi lo manda in approvazione non può approvarlo.', 403);
+  await db.prepare('UPDATE contenuti SET approvato_da = ? WHERE id = ?').bind(utente.id, c.id).run();
+}
+
 // Cambio di stato. "programmato" manda a Postiz o listmonk; tornare in bozza lo ritira.
-rotta('POST', '/api/org/:slug/contenuti/:cid/stato', 'scrive', async ({ env, db, org, p, corpo, url }) => {
+rotta('POST', '/api/org/:slug/contenuti/:cid/stato', 'scrive', async ({ env, db, org, p, corpo, url, utente }) => {
   const c = await contenuto(db, org, p.cid), a = passa(c.stato, scelta(corpo.stato, Object.keys(STATI), 'Stato'));
   if (a === 'pubblicato' || a === 'errore') throw new Errore('Questo stato lo mette JazzSocial quando arriva l\'esito.', 409);
+  if (c.stato === 'approvare' && a === 'programmato') await approva(db, org, c, utente);
+  if (a === 'approvare') await db.prepare('UPDATE contenuti SET mandato_da = ?, approvato_da = NULL WHERE id = ?').bind(utente.id, c.id).run();
+  if (a === 'bozza' || a === 'idea') await db.prepare('UPDATE contenuti SET approvato_da = NULL WHERE id = ?').bind(c.id).run();
   let esterno = c.esterno;
   if (c.stato === 'programmato' || c.stato === 'errore') { await ritira(env, db, org, c); esterno = {}; }
   if (a === 'programmato') esterno = await invia(env, db, org, c, { origine: env.PUBBLICO || url.origin });
   return leggi(await db.prepare("UPDATE contenuti SET stato = ?, esterno = ?, errore = NULL, aggiornato = datetime('now') WHERE id = ? RETURNING *").bind(a, JSON.stringify(esterno), c.id).first());
 });
 // Pubblica adesso: da "Da approvare" o "Programmato", senza aspettare la data.
-rotta('POST', '/api/org/:slug/contenuti/:cid/ora', 'scrive', async ({ env, db, org, p, url }) => {
+rotta('POST', '/api/org/:slug/contenuti/:cid/ora', 'scrive', async ({ env, db, org, p, url, utente }) => {
   const c = await contenuto(db, org, p.cid);
   if (!['approvare', 'programmato'].includes(c.stato)) throw new Errore('Si pubblica subito solo un contenuto approvato o programmato.', 409);
+  if (c.stato === 'approvare') await approva(db, org, c, utente);
   if (c.stato === 'programmato') await ritira(env, db, org, c);
   const esterno = await invia(env, db, org, c, { origine: env.PUBBLICO || url.origin, adesso: true });
   return leggi(await db.prepare("UPDATE contenuti SET stato = 'programmato', esterno = ?, errore = NULL, aggiornato = datetime('now') WHERE id = ? RETURNING *").bind(JSON.stringify(esterno), c.id).first());

@@ -222,4 +222,24 @@ test('JazzSocial dall\'inizio alla fine, con servizi finti', async t => {
     const c = (await api('GET', '/api/cerca?q=teatro')).j;
     assert.ok(c.some(x => x.gruppo === 'Post' && x.nome === 'Corso di teatro'));
   });
+  await t.test('approvazione a quattro occhi: chi manda in approvazione non approva, se c\'è un collega', async () => {
+    const org = (await api('GET', '/api/org')).j.find(o => S.endsWith(o.slug));
+    const link = (await api('POST', '/api/inviti', { email: 'collega@ente.example', ruolo: 'membro', org: [org.id] })).j.link;
+    const admin = cookie; cookie = '';
+    assert.equal((await api('POST', '/api/auth/invito', { token: new URL(link).searchParams.get('t'), nome: 'Collega', password: 'password-lunga-123' })).stato, 200);
+    const c = (await api('POST', `${S}/contenuti`, { titolo: 'Quattro occhi', testo: 'Ciao', canali: ['facebook'], quando: domani })).j;
+    await api('POST', `${S}/contenuti/${c.id}/stato`, { stato: 'approvare' });
+    assert.equal((await api('GET', `${S}/contenuti/${c.id}`)).j.approva_altri, true);
+    const r = await api('POST', `${S}/contenuti/${c.id}/stato`, { stato: 'programmato' });
+    assert.equal(r.stato, 403); assert.match(r.j.errore, /un'altra persona/);
+    assert.equal((await api('POST', `${S}/contenuti/${c.id}/ora`, {})).stato, 403, 'nemmeno pubblicando subito');
+    cookie = admin;
+    const ok = await api('POST', `${S}/contenuti/${c.id}/stato`, { stato: 'programmato' });
+    assert.equal(ok.stato, 200);
+    const letto = (await api('GET', `${S}/contenuti/${c.id}`)).j;
+    assert.deepEqual([letto.mandato_nome, letto.approva_altri], ['Collega', false]);
+    assert.ok(letto.approvato_nome && letto.approvato_nome !== 'Collega');
+    const tutti = (await api('GET', `${S}/contenuti`)).j;
+    assert.ok(tutti.every(x => typeof x.blocchi === 'number'));
+  });
 });

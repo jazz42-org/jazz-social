@@ -97,13 +97,16 @@ export const usePuoScrivere = () => useIo()?.ruolo !== 'lettore';
 export const Scrive = ({ children }) => usePuoScrivere() ? children : null;
 
 // Finestra di dialogo nativa: si apre quando aperta è vera, Esc o clic fuori chiudono.
-export function Finestra({ aperta, chiudi, titolo, children, larga }) {
+// guardia: un ref; se guardia.current ha un testo (modifiche non salvate), Esc, clic fuori e ✕ chiedono conferma prima di chiudere.
+export function Finestra({ aperta, chiudi, titolo, children, larga, guardia }) {
   const r = useRef(null);
   useEffect(() => { const d = r.current; if (aperta && !d.open) d.showModal(); if (!aperta && d.open) d.close(); }, [aperta]);
+  const prova = () => { const t = guardia?.current; if (!t || confirm(t)) { if (guardia) guardia.current = ''; chiudi(); } };
   return (
-    <dialog ref={r} className={'finestra finestra--modulo' + (larga ? ' finestra--larga' : '')} aria-label={titolo} onClose={chiudi}
-      onClick={e => { if (e.target === e.currentTarget) chiudi(); }}>
-      {aperta && <div className="finestra__dentro"><div className="finestra__testa"><h2>{titolo}</h2><button type="button" className="btn btn--piccolo btn--testo" onClick={chiudi} aria-label="Chiudi">✕</button></div>{children}</div>}
+    <dialog ref={r} className={'finestra finestra--modulo' + (larga ? ' finestra--larga' : '')} aria-label={titolo}
+      onCancel={e => { e.preventDefault(); prova(); }} onClose={() => { if (aperta) chiudi(); }}
+      onClick={e => { if (e.target === e.currentTarget) prova(); }}>
+      {aperta && <div className="finestra__dentro"><div className="finestra__testa"><h2>{titolo}</h2><button type="button" className="btn btn--piccolo btn--testo" onClick={prova} aria-label="Chiudi">✕</button></div>{children}</div>}
     </dialog>);
 }
 

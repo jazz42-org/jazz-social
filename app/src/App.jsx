@@ -12,6 +12,7 @@ import Risultati from './moduli/Risultati.jsx';
 import Memoria from './moduli/Memoria.jsx';
 import Ente, { NuovoEnte } from './moduli/Ente.jsx';
 import Impostazioni from './moduli/Impostazioni.jsx';
+import PrimiPassi from './moduli/PrimiPassi.jsx';
 import './styles/accesso.css';
 
 const CATALOGO = 'JAZZ ———'; // il numero si assegna quando l'app esce (regola del DESIGN.md comune)
@@ -24,6 +25,8 @@ const SEZIONI = {
   memoria: { a: '/memoria', nome: 'Memoria', C: Memoria, i: 'M9 4a3 3 0 0 0-3 3a3 3 0 0 0-2 5a3 3 0 0 0 2 5a3 3 0 0 0 6 1V5a2 2 0 0 0-3-1zM15 4a3 3 0 0 1 3 3a3 3 0 0 1 2 5a3 3 0 0 1-2 5a3 3 0 0 1-6 1' },
   ente: { a: '/ente', nome: 'Ente', C: Ente, i: 'M4 21V5l8-2v18M12 9h8v12M8 8v1M8 12v1M8 16v1M16 13v1M16 17v1M3 21h18' },
 };
+// Solo per l'amministratore, finché non li nasconde: come JazzGrant.
+const PRIMI = { a: '/inizio', nome: 'Primi passi', C: PrimiPassi, i: 'M5 12l4 4L19 6' };
 // L'ingranaggio, lo stesso di JazzGrant.
 const IMPOSTAZIONI = { a: '/impostazioni', nome: 'Impostazioni', C: Impostazioni, i: 'M9.9 5.3L10.2 2.6L13.8 2.6L14.1 5.3L15.3 5.8L17.4 4.1L19.9 6.6L18.2 8.7L18.7 9.9L21.4 10.2L21.4 13.8L18.7 14.1L18.2 15.3L19.9 17.4L17.4 19.9L15.3 18.2L14.1 18.7L13.8 21.4L10.2 21.4L9.9 18.7L8.7 18.2L6.6 19.9L4.1 17.4L5.8 15.3L5.3 14.1L2.6 13.8L2.6 10.2L5.3 9.9L5.8 8.7L4.1 6.6L6.6 4.1L8.7 5.8zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6' };
 export const CERCA = 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14M20 20l-4-4';
@@ -58,7 +61,7 @@ function Accesso({ primo, codice }) {
       sotto={primo ? "Sarai l'amministratore: potrai creare gli enti e invitare le altre persone." : invito ? 'Scegli il tuo nome e una password.' : 'Piano editoriale, social e newsletter della tua associazione.'}>
       <form className="accesso__modulo" onSubmit={m.manda}>
         {nuova && <Campo etichetta="Nome e cognome"><input {...m.campo('nome', { required: true, autoComplete: 'name' })} /></Campo>}
-        {primo && codice && <Campo etichetta="Codice di installazione" aiuto="È il SEGRETO del file .env: così solo chi ha installato JazzSocial crea l'amministratore."><input {...m.campo('codice', { required: true, type: 'password', autoComplete: 'off' })} /></Campo>}
+        {primo && codice && <Campo etichetta="Codice di installazione" aiuto="Lo trovi nel file .env sul server, alla riga SEGRETO. Così solo chi ha installato JazzSocial crea l'amministratore."><input {...m.campo('codice', { required: true, type: 'password', autoComplete: 'off' })} /></Campo>}
         {!invito && <Campo etichetta="Email"><input {...m.campo('email', { type: 'email', required: true, autoComplete: 'email' })} /></Campo>}
         <CampoPassword etichetta="Password" aiuto={nuova ? 'Almeno 12 caratteri.' : ''} {...m.campo('password', { required: true, minLength: nuova ? 12 : undefined, autoComplete: nuova ? 'new-password' : 'current-password' })} />
         {nuova && <CampoPassword etichetta="Conferma la password" {...m.campo('conferma', { required: true, autoComplete: 'new-password' })} />}
@@ -121,7 +124,7 @@ function Barra({ io, sezioni, sez, apriCerca }) {
     </aside>);
 }
 
-function Guscio({ io }) {
+function Guscio({ io, primi }) {
   const { percorso } = usePercorso();
   const { org, elenco, scegli } = useOrg();
   const cerca = useRef(null);
@@ -138,7 +141,7 @@ function Guscio({ io }) {
     <main className="contenuto"><div className="pagina">
       {io.ruolo === 'admin' ? <NuovoEnte primo={!org} /> : <div className="vuoto"><p>Nessun ente assegnato al tuo account: chiedilo all'amministratore.</p></div>}
     </div></main>);
-  const sezioni = Object.values(SEZIONI);
+  const sezioni = [...(primi ? [PRIMI] : []), ...Object.values(SEZIONI)];
   const sez = (percorso.startsWith('/impostazioni') && IMPOSTAZIONI) || sezioni.find(s => percorso.startsWith(s.a)) || SEZIONI.piano;
   return (
     <div className="guscio">
@@ -160,8 +163,9 @@ export default function App() {
   const io = useDati('/auth/io');
   const pref = useDati(io.dati?.utente ? '/io/preferenze' : null, [io.dati?.utente?.id]);
   useEffect(() => { if (pref.dati?.tema && pref.dati.tema !== localStorage.getItem('jazz-tema')) applicaTema(pref.dati.tema); }, [pref.dati?.tema]);
-  useEffect(() => { if (io.dati?.utente && percorso === '/') vai('/piano', { sostituisci: true }); }, [io.dati, percorso]);
+  const primi = io.dati?.utente?.ruolo === 'admin' && pref.dati?.primi_passi !== false;
+  useEffect(() => { if (io.dati?.utente && pref.dati && percorso === '/') vai(primi ? '/inizio' : '/piano', { sostituisci: true }); }, [io.dati, pref.dati, percorso]);
   if (!io.dati) return <main className="contenuto"><div className="pagina"><Stati stato={io} righe={3} vuoto={null}>{() => null}</Stati></div></main>;
   if (!io.dati.utente) return <Accesso primo={io.dati.primo} codice={io.dati.codice} />;
-  return <IoProvider value={io.dati.utente}><OrgProvider><Guscio io={io.dati.utente} /></OrgProvider></IoProvider>;
+  return <IoProvider value={io.dati.utente}><OrgProvider><Guscio io={io.dati.utente} primi={primi} /></OrgProvider></IoProvider>;
 }
