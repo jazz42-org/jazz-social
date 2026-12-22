@@ -103,7 +103,7 @@ services:
 
   # --- Temporal: la coda dei lavori di Postiz (programmazione dei post) ---
   temporal:
-    image: temporalio/auto-setup:1.28.1@sha256:607d68caa111338d754771efb876c92dfcdae06d056e4530bb31cd0f37406e6a
+    image: temporalio/auto-setup:1.29.3@sha256:9be7b8d98f60d00f4f2ff74731c071a17848d8182bbc8429e314a24c94ea105b
     restart: unless-stopped
     environment:
       DB: postgres12
@@ -145,7 +145,7 @@ services:
   # Solo per chi deve guardare dentro la coda: docker compose --profile debug up -d temporal-ui
   temporal-ui:
     profiles: [debug]
-    image: temporalio/ui:2.34.0@sha256:cb17ea423d76a8a19a269d0bcd81fc12eee1f6365acd2a56b590dafb35696a95
+    image: temporalio/ui:2.61.0@sha256:182cf87609221e4629beb63e81642c04933b4527681f2ac0a669188e4cd2901a
     environment: { TEMPORAL_ADDRESS: "temporal:7233" }
     ports: ["127.0.0.1:8080:8080"]
     networks: [temporal]
