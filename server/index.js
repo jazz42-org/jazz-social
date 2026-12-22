@@ -1,0 +1,81 @@
+// JazzAsso, il Worker: API sotto /api, il resto sono i file dell'interfaccia (asset statici).
+import { Errore, json, rotte } from './http.js';
+import * as auth from './auth.js';
+import { MAX_FILE } from '../logica/testo.js';
+import './rotte/asso.js';
+import './rotte/base.js';
+import './rotte/file.js';
+import './rotte/connettori.js';
+import './rotte/brain.js';
+import { sincronizzaTutto } from './rotte/posta.js';
+
+// --- Smistamento ---
+async function api(req, env) {
+  const url = new URL(req.url), db = env.DB;
+  const r = rotte.find(x => x.metodo === req.method && x.re.test(url.pathname));
+  if (!r) return json({ errore: 'Pagina non trovata.' }, 404);
+  const p = url.pathname.match(r.re).groups || {};
+  const ctx = { req, env, db, url, p, corpo: {} };
+  // Chi scrive manda JSON: un modulo di un altro sito non può farlo senza permesso (difesa CSRF insieme a SameSite=Lax).
+  if (r.file) {
+    // I file arrivano grezzi, con il nome in un'intestazione che un modulo di un altro sito non può aggiungere (difesa CSRF).
+    const nome = req.headers.get('x-jazz-file');
+    if (!nome) return json({ errore: 'Richiesta non valida.' }, 415);
+    if (Number(req.headers.get('content-length')) > MAX_FILE) return json({ errore: 'Il file supera i 20 MB.' }, 413);
+    const byte = new Uint8Array(await req.arrayBuffer());
+    if (!byte.length) return json({ errore: 'Il file è vuoto.' }, 400);
+    if (byte.length > MAX_FILE) return json({ errore: 'Il file supera i 20 MB.' }, 413);
+    ctx.file = { byte, nome: decodeURIComponent(nome).replace(/[\\/\u0000-\u001f]/g, '_').slice(0, 200), mime: req.headers.get('content-type') || 'application/octet-stream' };
+  } else if (r.grezzo) {
+    // Webhook di Telegram e WhatsApp: il corpo serve intero per controllare la firma, la rotta lo verifica da sé.
+    ctx.grezzo = await req.text();
+    try { ctx.corpo = JSON.parse(ctx.grezzo || '{}'); } catch { ctx.corpo = {}; }
+  } else if (req.method === 'POST' || req.method === 'PUT') { // DELETE da un altro sito richiede comunque il permesso CORS
+    if (!(req.headers.get('content-type') || '').startsWith('application/json')) return json({ errore: 'Richiesta non valida.' }, 415);
+    ctx.corpo = await req.json().catch(() => null);
+    if (!ctx.corpo || typeof ctx.corpo !== 'object') return json({ errore: 'Dati non validi.' }, 400);
+  }
+  if (r.livello === 'app') {
+    const t = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
+    const k = t && await db.prepare('SELECT id, org_id, ambiti FROM chiavi_app WHERE hash = ?').bind(await auth.sha(t)).first();
+    if (!k) return json({ errore: 'Chiave mancante o non valida.' }, 401);
+    if (!JSON.parse(k.ambiti).includes(r.ambito)) return json({ errore: 'Questa chiave non vale per questo uso: creane una apposta in Impostazioni.' }, 403);
+    ctx.org = await db.prepare('SELECT * FROM organizzazioni WHERE id = ?').bind(k.org_id).first();
+    await db.prepare("UPDATE chiavi_app SET ultimo_uso = datetime('now') WHERE id = ?").bind(k.id).run();
+  } else {
+    ctx.utente = await auth.utenteDaRichiesta(db, req);
+    if (r.livello !== 'pubblico') {
+      if (!ctx.utente) return json({ errore: 'Devi entrare con il tuo account.' }, 401);
+      const admin = ctx.utente.ruolo === 'admin';
+      if (p.slug) {
+        ctx.org = await db.prepare(admin ? 'SELECT * FROM organizzazioni WHERE slug = ?'
+          : 'SELECT o.* FROM organizzazioni o JOIN utenti_org uo ON uo.org_id = o.id AND uo.utente_id = ?2 WHERE o.slug = ?1').bind(p.slug, ...(admin ? [] : [ctx.utente.id])).first();
+        if (!ctx.org) return json({ errore: 'Organizzazione non trovata.' }, 404);
+      }
+      if (r.livello === 'admin' && !admin) return json({ errore: "Solo l'amministratore può farlo." }, 403);
+      if (r.livello === 'scrive' && ctx.utente.ruolo === 'lettore') return json({ errore: 'Hai accesso in sola lettura.' }, 403);
+    }
+  }
+  const esito = await r.f(ctx);
+  return esito instanceof Response ? esito : json(esito);
+}
+
+export default {
+  // Ogni 5 minuti: nuove email dagli account Gmail collegati (wrangler.jsonc, triggers).
+  async scheduled(evento, env, ctx) { ctx.waitUntil(sincronizzaTutto(env)); },
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+    try { return await api(req, env); }
+    catch (e) {
+      if (e instanceof Errore || Number.isInteger(e.stato)) return json({ errore: e.message }, e.stato); // anche ai.js e segreti.js
+      if (e instanceof URIError) return json({ errore: 'Indirizzo non valido.' }, 400);
+      const m = String(e?.message || e);
+      if (/verbale approvato/.test(m)) return json({ errore: m.match(/Il verbale approvato[^.]*\./)[0] }, 409);
+      if (/FOREIGN KEY/.test(m)) return json({ errore: 'Non si può cancellare: è nel libro soci, nelle quote o nelle cariche.' }, 409);
+      if (/UNIQUE/.test(m)) return json({ errore: 'Esiste già: riprova.' }, 409);
+      console.error(e);
+      return json({ errore: 'Errore del server.' }, 500);
+    }
+  },
+};
