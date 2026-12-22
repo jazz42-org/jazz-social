@@ -50,7 +50,7 @@ rotta('PUT', '/api/org/:slug/connettori/:tipo', 'admin', async ({ env, db, org, 
     return { ok: true };
   }
   if (tipo === 'postiz') {
-    // La chiave della Public API di Postiz: in Postiz, Impostazioni, Public API. Una per ente.
+    // La chiave della Public API di Postiz: in Postiz, Settings, Agents / Dev, API Key. Una per ente.
     const chiave = testo(corpo.chiave, 'chiave', { obbligatorio: true, max: 200 });
     const canali = await postiz(env, chiave, 'GET', '/integrations');
     await salvaConnettore(env, db, org.id, 'postiz', { chiave }, { nome: 'Postiz', fine: '…' + chiave.slice(-4), canali: canali.length });

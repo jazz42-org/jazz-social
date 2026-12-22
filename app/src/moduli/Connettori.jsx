@@ -94,10 +94,10 @@ function Social({ c, admin }) {
   const togli = async () => { if (!confirm('Scollegare Postiz? I post programmati restano in Postiz.')) return; await api(`/org/${org.slug}/connettori/postiz`, { metodo: 'DELETE' }); c.ricarica(); };
   return (<>
     <h3>Social</h3>
-    <p className="tabella__meta">I post partono da Postiz, installato accanto a JazzSocial. In Postiz crea l'organizzazione, poi copia la chiave da Impostazioni, Public API.</p>
+    <p className="tabella__meta">I post partono da Postiz, installato accanto a JazzSocial. In Postiz crea il tuo account, poi copia la chiave da Settings, Agents / Dev, API Key.</p>
     <ul className="connettori">
-      <Voce logo="jazz" titolo="Postiz" admin={admin} collegato={!!pz} dettaglio={pz ? `chiave ${pz.fine}` : 'la chiave della Public API'} togli={togli}>
-        <Collega tipo="postiz" fatto={c.ricarica} campi={[['chiave', 'Chiave della Public API', 'segreto']]} />
+      <Voce logo="jazz" titolo="Postiz" admin={admin} collegato={!!pz} dettaglio={pz ? `chiave ${pz.fine}` : 'la API Key di Postiz'} togli={togli}>
+        <Collega tipo="postiz" fatto={c.ricarica} campi={[['chiave', 'API Key di Postiz', 'segreto']]} />
       </Voce>
       {pz && SOCIAL.map(([k, nome, nota]) => {
         const x = (canali.dati || []).filter(i => i.tipo === k || (k === 'instagram' && i.tipo === 'instagram-standalone'));

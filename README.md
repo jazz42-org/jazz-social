@@ -53,14 +53,14 @@ Serve un computer o un server con Docker e Docker Compose. Bastano 4 GB di memor
 
 3. **listmonk**: apri <http://localhost:9000>.
    1. Entra con l'utente `admin` e la password che trovi nel file `.env`, alla riga `LISTMONK_ADMIN_PASSWORD`.
-   2. Vai in **Users**, poi **+ New**.
-   3. Scegli il tipo **API**, scrivi il nome `jazzsocial` e salva.
-   4. Copia il token che compare e incollalo nel file `.env`, alla riga `LISTMONK_TOKEN=`.
+   2. Vai in **Users** (menu a sinistra), poi **+ New**.
+   3. Scegli il tipo **API**, scrivi il nome `jazzsocial`, lascia il ruolo **Super Admin** e salva.
+   4. Copia il token che compare (si vede una volta sola) e incollalo nel file `.env`, alla riga `LISTMONK_TOKEN=`.
    5. Per mandare davvero le email, imposta il server di posta (SMTP) in **Settings → SMTP**.
 
 4. **Postiz**: apri <http://localhost:4007>.
    1. Crea il tuo account.
-   2. Vai in **Impostazioni → Public API** e copia la chiave.
+   2. Vai in **Settings → Agents / Dev** e copia la **API Key** (tasto Copy).
    3. Nel file `.env` metti `POSTIZ_REGISTRAZIONE_CHIUSA=true`, così nessun altro può crearsi un account.
 
 5. Riavvia per leggere il `.env` aggiornato:
