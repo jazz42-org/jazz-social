@@ -22,6 +22,9 @@ async function leggiCorpo(req, max) {
   return tutto;
 }
 
+const host = u => { try { return new URL(u).host; } catch { return null; } };
+const stessoSito = (origine, url, env) => { const h = host(origine); return !!h && (h === url.host || h === host(env.PUBBLICO)); };
+
 // --- Smistamento ---
 async function api(req, env) {
   const url = new URL(req.url), db = env.DB;
@@ -29,9 +32,10 @@ async function api(req, env) {
   if (!r) return json({ errore: 'Pagina non trovata.' }, 404);
   const p = url.pathname.match(r.re).groups || {};
   const ctx = { req, env, db, url, p, corpo: {} };
-  // Chi cambia dati da un browser deve venire da questo stesso sito (Origin uguale all'Host), anche con SameSite=Lax e JSON.
+  // Chi cambia dati da un browser deve venire da questo stesso sito, anche con SameSite=Lax e JSON.
+  // Si confronta il nome del sito (non http/https): l'Host della richiesta o l'indirizzo PUBBLICO del .env, per i proxy che non passano l'Host.
   const origine = req.headers.get('origin');
-  if (req.method !== 'GET' && req.method !== 'HEAD' && origine && origine !== url.origin) return json({ errore: 'Richiesta da un altro sito: rifiutata.' }, 403);
+  if (req.method !== 'GET' && req.method !== 'HEAD' && origine && !stessoSito(origine, url, env)) return json({ errore: 'Richiesta da un altro sito: rifiutata.' }, 403);
   // Chi scrive manda JSON: un modulo di un altro sito non può farlo senza permesso (difesa CSRF insieme a SameSite=Lax).
   if (r.file) {
     // I file arrivano grezzi, con il nome in un'intestazione che un modulo di un altro sito non può aggiungere (difesa CSRF).

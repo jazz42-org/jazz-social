@@ -9,6 +9,7 @@ services:
   jazzsocial:
     build: .
     image: jazzsocial:locale
+    pull_policy: build # si costruisce qui: "docker compose pull" non la cerca online
     restart: unless-stopped
     env_file: .env
     environment:
