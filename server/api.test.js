@@ -75,8 +75,16 @@ test('JazzSocial dall\'inizio alla fine, con servizi finti', async t => {
     assert.equal(sbagliato.status, 403, 'SEGRETO non vale come codice di installazione');
     assert.equal((await primo({ 'x-forwarded-for': '203.0.113.9', 'x-jazz-locale': '1', host: 'localhost' })).status, 403, 'le intestazioni interne mandate dal client non contano');
     assert.equal((await primo({ origin: 'https://sito-cattivo.example' })).status, 403, 'una richiesta da un altro sito non passa');
-    const grande = new ReadableStream({ start(c) { for (let i = 0; i < 30; i++) c.enqueue(new TextEncoder().encode('x'.repeat(100_000))); c.close(); } });
-    assert.equal((await fetch(base + '/api/auth/entra', { method: 'POST', headers: { 'content-type': 'application/json' }, body: grande, duplex: 'half' })).status, 413, 'un corpo enorme a pezzi si ferma al limite');
+    // Su una connessione sua (agent: false), a pezzi senza content-length: così non tocca le connessioni riusate dagli altri test.
+    // Rifiutato vuol dire 413, oppure connessione chiusa da Node mentre il client manda ancora: in tutti e due i casi il server non tiene il corpo e resta acceso.
+    const stato = await new Promise(ok => {
+      const r = http.request(base + '/api/auth/entra', { method: 'POST', agent: false, headers: { 'content-type': 'application/json' } }, res => { res.resume(); ok(res.statusCode); });
+      r.on('error', e => ok(e.code));
+      for (let i = 0; i < 30; i++) r.write('x'.repeat(100_000));
+      r.end();
+    });
+    assert.ok([413, 'ECONNRESET', 'EPIPE'].includes(stato), `un corpo enorme a pezzi si ferma al limite (${stato})`);
+    assert.equal((await fetch(base + '/api/auth/io')).status, 200, 'e il server resta acceso');
   });
   let o, S;
   await t.test('primo account ed ente', async () => {
