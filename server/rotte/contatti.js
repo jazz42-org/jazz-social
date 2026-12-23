@@ -40,9 +40,18 @@ rotta('PUT', '/api/org/:slug/liste/:lid', 'scrive', async ({ db, org, p, corpo }
   await db.prepare('UPDATE liste SET nome = ? WHERE id = ?').bind(testo(corpo.nome, 'nome', { obbligatorio: true, max: 100 }), l.id).run();
   return { ok: true };
 });
+// Toglie da listmonk la lista e gli iscritti che stavano solo lì. Chi è in altre liste resta, e resta anche chi è bloccato (non deve ricevere più nulla).
+export async function togliDaListmonk(env, db, l) {
+  if (!l.listmonk_id) return;
+  const iscritti = (await listmonk(env, 'GET', `/subscribers?list_id=${l.listmonk_id}&per_page=all`)).data.results || [];
+  const soli = iscritti.filter(s => s.status !== 'blocklisted' && s.lists?.length && s.lists.every(x => x.id === l.listmonk_id)).map(s => s.id);
+  for (let i = 0; i < soli.length; i += 100) await listmonk(env, 'DELETE', `/subscribers?${soli.slice(i, i + 100).map(x => 'id=' + x).join('&')}`);
+  await listmonk(env, 'DELETE', `/lists/${l.listmonk_id}`).catch(e => { if (![400, 404].includes(e.codice)) throw e; }); // non trovata: già cancellata
+  await db.prepare('UPDATE liste SET listmonk_id = NULL WHERE id = ?').bind(l.id).run();
+}
 rotta('DELETE', '/api/org/:slug/liste/:lid', 'scrive', async ({ env, db, org, p }) => {
   const l = await lista(db, org, p.lid);
-  if (l.listmonk_id) await listmonk(env, 'DELETE', `/lists/${l.listmonk_id}`).catch(() => {});
+  await togliDaListmonk(env, db, l).catch(() => {});
   await db.prepare('DELETE FROM liste WHERE id = ?').bind(l.id).run();
   return { ok: true };
 });

@@ -112,6 +112,7 @@ export async function accettaInvito(db, { token: t, nome, password }) {
   const id = await creaUtente(db, { nome, email: inv.email, password, ruolo: inv.ruolo });
   await db.batch([
     db.prepare("UPDATE inviti SET usato = datetime('now') WHERE id = ?").bind(inv.id),
-    ...JSON.parse(inv.org).map(o => db.prepare('INSERT OR IGNORE INTO utenti_org (utente_id, org_id) VALUES (?, ?)').bind(id, o))]);
+    // Un ente cancellato lascia libero il suo numero: l'invito vale solo per gli enti che c'erano già quando è stato fatto.
+    ...JSON.parse(inv.org).map(o => db.prepare('INSERT OR IGNORE INTO utenti_org (utente_id, org_id) SELECT ?, id FROM organizzazioni WHERE id = ? AND creata <= ?').bind(id, o, inv.creato))]);
   return id;
 }

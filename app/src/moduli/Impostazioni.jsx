@@ -11,9 +11,10 @@ const RUOLI = { admin: 'Amministratore', membro: 'Membro', lettore: 'Sola lettur
 
 function Utenti() {
   const { elenco } = useOrg(), io = useIo();
-  const u = useDati('/utenti');
+  const u = useDati('/utenti'), inviti = useDati('/inviti');
   const [link, setLink] = useState('');
-  const m = useModulo({ ruolo: 'membro', org: [] }, async v => { setLink((await api('/inviti', { metodo: 'POST', dati: v })).link); m.setV({ ruolo: 'membro', org: [] }); });
+  const m = useModulo({ ruolo: 'membro', org: [] }, async v => { setLink((await api('/inviti', { metodo: 'POST', dati: v })).link); m.setV({ ruolo: 'membro', org: [] }); inviti.ricarica(); });
+  const revoca = async x => { if (!confirm(`Revocare l'invito per ${x.email}? Il link smette di funzionare.`)) return; try { await api(`/inviti/${x.id}`, { metodo: 'DELETE' }); inviti.ricarica(); } catch (e) { alert(e.message); } };
   const cambia = async (x, d) => { try { await api(`/utenti/${x.id}`, { metodo: 'PUT', dati: { ruolo: x.ruolo, attivo: !!x.attivo, org: x.org, ...d } }); u.ricarica(); } catch (e) { alert(e.message); } };
   const enti = elenco.dati || [];
   return (
@@ -29,6 +30,11 @@ function Utenti() {
       {link && <div className="utenti-link"><input readOnly value={link} onFocus={e => e.target.select()} aria-label="Link di invito" />
         <Copia testo={link} />
         <span className="tabella__meta">Mandalo tu alla persona: vale 7 giorni e una volta sola.</span></div>}
+      {inviti.dati?.length > 0 && <table className="tabella">
+        <thead><tr><th>Inviti in attesa</th><th>Ruolo</th><th>Scade</th><th><span className="visually-hidden">Azioni</span></th></tr></thead>
+        <tbody>{inviti.dati.map(x => <tr key={x.id}><td>{x.email}</td><td>{RUOLI[x.ruolo]}</td><td>{dataBreve(new Date(x.scade).toISOString().slice(0, 10))}</td>
+          <td className="azioni"><button type="button" className="btn btn--piccolo btn--pericolo" onClick={() => revoca(x)}>Revoca</button></td></tr>)}</tbody>
+      </table>}
       <Stati stato={u} righe={2} vuoto={null}>
         {lista => (
           <table className="tabella">

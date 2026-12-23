@@ -158,7 +158,7 @@ async function invia(env, db, org, c, { origine, adesso = false }) {
     const firma = c.firma_id && await db.prepare('SELECT testo FROM firme WHERE id = ? AND org_id = ?').bind(c.firma_id, org.id).first();
     const link = (await linkBrevi(db, org, c, ['newsletter'], origine)).newsletter;
     const corpo = senzaModello(html(c.testo)) + (link ? `<p><a href="${link}">${link}</a></p>` : '') + (firma ? `<hr>${senzaModello(html(firma.testo))}` : '');
-    const k = (await listmonk(env, 'POST', '/campaigns', { name: `${org.nome} · ${c.titolo}`.slice(0, 200), subject: String(c.oggetto || '').replaceAll('{{', '{ {'), lists: [lid], type: 'regular',
+    const k = (await listmonk(env, 'POST', '/campaigns', { name: `${org.nome} · ${c.titolo}`.slice(0, 200), subject: String(c.oggetto || '').replace(/\{(?=\{)/g, '{ '), lists: [lid], type: 'regular',
       content_type: 'html', body: corpo, messenger: 'email', ...(!adesso && { send_at: quando }) })).data;
     await listmonk(env, 'PUT', `/campaigns/${k.id}/status`, { status: adesso ? 'running' : 'scheduled' });
     return { listmonk: k.id };
@@ -191,11 +191,19 @@ async function invia(env, db, org, c, { origine, adesso = false }) {
 }
 
 // Ritira da Postiz o listmonk quello che non è ancora uscito. Se è già sparito, va bene lo stesso.
-async function ritira(env, db, org, c) {
-  if (c.esterno.listmonk) await listmonk(env, 'DELETE', `/campaigns/${c.esterno.listmonk}`).catch(() => {});
+async function ritira(env, db, org, c, seFallisce = () => {}) {
+  if (c.esterno.listmonk) await listmonk(env, 'DELETE', `/campaigns/${c.esterno.listmonk}`).catch(seFallisce);
   if (c.esterno.postiz?.length) {
     const pz = await leggiConnettore(env, db, org.id, 'postiz');
-    for (const x of c.esterno.postiz) if (pz) await postiz(env, pz.chiave, 'DELETE', `/posts/${x.id}`).catch(() => {});
+    for (const x of c.esterno.postiz) if (pz) await postiz(env, pz.chiave, 'DELETE', `/posts/${x.id}`).catch(seFallisce);
+  }
+}
+// Prima di cancellare un ente: dopo, nessuno potrebbe più fermare i suoi invii. Qui un ritiro non riuscito ferma tutto; quelli già fatti restano segnati, così si può riprovare.
+export async function ritiraTutto(env, db, org) {
+  const { results } = await db.prepare("SELECT * FROM contenuti WHERE org_id = ? AND stato IN ('programmato', 'errore')").bind(org.id).all();
+  for (const c of results.map(leggi)) {
+    await ritira(env, db, org, c, e => { if (![400, 404].includes(e.codice)) throw e; });
+    await db.prepare("UPDATE contenuti SET stato = 'bozza', esterno = '{}' WHERE id = ?").bind(c.id).run();
   }
 }
 

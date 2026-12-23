@@ -13,7 +13,7 @@ import { giroListe, paginaModulo } from './rotte/contatti.js';
 import { apriLink } from './rotte/risultati.js';
 
 // Il corpo si legge contando i byte: oltre il massimo ci si ferma, anche senza content-length (invio a pezzi).
-const MAX_JSON = 2 * 1024 * 1024; // basta per il testo più lungo di un PDF (300 000 caratteri, anche accentati)
+const MAX_JSON = 2 * 1024 * 1024, MAX_PUBBLICO = 64 * 1024; // 2 MB bastano per il testo più lungo di un PDF (300 000 caratteri, anche accentati); senza accesso si mandano solo moduli brevi
 async function leggiCorpo(req, max) {
   if (!req.body) return new Uint8Array();
   const pezzi = []; let n = 0;
@@ -38,24 +38,6 @@ async function api(req, env) {
   // Si confronta il nome del sito (non http/https): l'Host della richiesta o l'indirizzo PUBBLICO del .env, per i proxy che non passano l'Host.
   const origine = req.headers.get('origin');
   if (req.method !== 'GET' && req.method !== 'HEAD' && origine && !stessoSito(origine, url, env)) return json({ errore: 'Richiesta da un altro sito: rifiutata.' }, 403);
-  // Chi scrive manda JSON: un modulo di un altro sito non può farlo senza permesso (difesa CSRF insieme a SameSite=Lax).
-  if (r.file) {
-    // I file arrivano grezzi, con il nome in un'intestazione che un modulo di un altro sito non può aggiungere (difesa CSRF).
-    const nome = req.headers.get('x-jazz-file');
-    if (!nome) return json({ errore: 'Richiesta non valida.' }, 415);
-    if (Number(req.headers.get('content-length')) > MAX_FILE) return json({ errore: 'Il file supera i 20 MB.' }, 413);
-    const byte = await leggiCorpo(req, MAX_FILE);
-    if (!byte) return json({ errore: 'Il file supera i 20 MB.' }, 413);
-    if (!byte.length) return json({ errore: 'Il file è vuoto.' }, 400);
-    if (byte.length > MAX_FILE) return json({ errore: 'Il file supera i 20 MB.' }, 413);
-    ctx.file = { byte, nome: decodeURIComponent(nome).replace(/[\\/\u0000-\u001f]/g, '_').slice(0, 200), mime: req.headers.get('content-type') || 'application/octet-stream' };
-  } else if (req.method === 'POST' || req.method === 'PUT') { // DELETE da un altro sito richiede comunque il permesso CORS
-    if (!(req.headers.get('content-type') || '').startsWith('application/json')) return json({ errore: 'Richiesta non valida.' }, 415);
-    const byte = await leggiCorpo(req, MAX_JSON);
-    if (!byte) return json({ errore: 'Dati troppo grandi.' }, 413);
-    try { ctx.corpo = JSON.parse(new TextDecoder().decode(byte)); } catch { ctx.corpo = null; }
-    if (!ctx.corpo || typeof ctx.corpo !== 'object') return json({ errore: 'Dati non validi.' }, 400);
-  }
   if (r.livello === 'app') {
     const t = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
     const k = t && await db.prepare('SELECT id, org_id, ambiti FROM chiavi_app WHERE hash = ?').bind(await auth.sha(t)).first();
@@ -76,6 +58,25 @@ async function api(req, env) {
       if (r.livello === 'admin' && !admin) return json({ errore: "Solo l'amministratore può farlo." }, 403);
       if (r.livello === 'scrive' && ctx.utente.ruolo === 'lettore') return json({ errore: 'Hai accesso in sola lettura.' }, 403);
     }
+  }
+  // Il corpo si legge solo dopo aver controllato chi scrive: chi non può entrare non occupa memoria. Senza accesso il massimo è più basso.
+  // Chi scrive manda JSON: un modulo di un altro sito non può farlo senza permesso (difesa CSRF insieme a SameSite=Lax).
+  if (r.file) {
+    // I file arrivano grezzi, con il nome in un'intestazione che un modulo di un altro sito non può aggiungere (difesa CSRF).
+    const nome = req.headers.get('x-jazz-file');
+    if (!nome) return json({ errore: 'Richiesta non valida.' }, 415);
+    if (Number(req.headers.get('content-length')) > MAX_FILE) return json({ errore: 'Il file supera i 20 MB.' }, 413);
+    const byte = await leggiCorpo(req, MAX_FILE);
+    if (!byte) return json({ errore: 'Il file supera i 20 MB.' }, 413);
+    if (!byte.length) return json({ errore: 'Il file è vuoto.' }, 400);
+    if (byte.length > MAX_FILE) return json({ errore: 'Il file supera i 20 MB.' }, 413);
+    ctx.file = { byte, nome: decodeURIComponent(nome).replace(/[\\/\u0000-\u001f]/g, '_').slice(0, 200), mime: req.headers.get('content-type') || 'application/octet-stream' };
+  } else if (req.method === 'POST' || req.method === 'PUT') { // DELETE da un altro sito richiede comunque il permesso CORS
+    if (!(req.headers.get('content-type') || '').startsWith('application/json')) return json({ errore: 'Richiesta non valida.' }, 415);
+    const byte = await leggiCorpo(req, r.livello === 'pubblico' ? MAX_PUBBLICO : MAX_JSON);
+    if (!byte) return json({ errore: 'Dati troppo grandi.' }, 413);
+    try { ctx.corpo = JSON.parse(new TextDecoder().decode(byte)); } catch { ctx.corpo = null; }
+    if (!ctx.corpo || typeof ctx.corpo !== 'object') return json({ errore: 'Dati non validi.' }, 400);
   }
   const esito = await r.f(ctx);
   return esito instanceof Response ? esito : json(esito);

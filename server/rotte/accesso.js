@@ -1,6 +1,8 @@
 // Accesso, utenti, inviti, organizzazioni e chiavi per le altre app: come in JazzAsso (worker/rotte/asso.js), senza i dati delle associazioni.
 import { Errore, json, testo, scelta, id, rotta } from '../http.js';
 import * as auth from '../auth.js';
+import { ritiraTutto } from './piano.js';
+import { togliDaListmonk } from './contatti.js';
 
 // Il primo account, fuori da questo computer, chiede il codice di installazione: chi trova il sito appena pubblicato non diventa amministratore.
 // È un codice a parte, non SEGRETO: la chiave che cifra i connettori non passa mai dal browser.
@@ -48,6 +50,9 @@ rotta('GET', '/api/utenti', 'admin', async ({ db }) => {
 rotta('GET', '/api/org/:slug/persone-app', 'org', async ({ db, org }) => (await db.prepare(`SELECT u.id, u.nome FROM utenti u WHERE u.attivo = 1
   AND (u.ruolo = 'admin' OR u.id IN (SELECT utente_id FROM utenti_org WHERE org_id = ?)) AND u.ruolo != 'lettore' ORDER BY u.nome`).bind(org.id).all()).results);
 rotta('POST', '/api/inviti', 'admin', async ({ db, corpo, url }) => ({ link: `${url.origin}/invito?t=${await auth.creaInvito(db, corpo)}` }));
+// Inviti non ancora usati: si vedono e si revocano (il link smette di funzionare).
+rotta('GET', '/api/inviti', 'admin', async ({ db }) => (await db.prepare('SELECT id, email, ruolo, scade FROM inviti WHERE usato IS NULL AND scade > ? ORDER BY scade DESC').bind(Date.now()).all()).results);
+rotta('DELETE', '/api/inviti/:iid', 'admin', async ({ db, p }) => { await db.prepare('DELETE FROM inviti WHERE id = ? AND usato IS NULL').bind(id(p.iid)).run(); return { ok: true }; });
 rotta('PUT', '/api/utenti/:uid', 'admin', async ({ db, corpo, p, utente }) => {
   const uid = id(p.uid);
   if (uid === utente.id && (corpo.ruolo !== 'admin' || !corpo.attivo)) throw new Errore('Non puoi togliere a te stesso il ruolo di amministratore.');
@@ -84,7 +89,12 @@ rotta('PUT', '/api/org/:slug', 'scrive', async ({ db, org, corpo }) => {
   const e = campiEnte(corpo);
   return pubblica(await db.prepare('UPDATE organizzazioni SET nome = ?, sito = ? WHERE id = ? RETURNING *').bind(e.nome, e.sito, org.id).first());
 });
-rotta('DELETE', '/api/org/:slug', 'admin', async ({ env, db, org, corpo }) => {
+rotta('DELETE', '/api/org/:slug', 'admin', async ({ env, db, org }) => {
+  // Prima i servizi accanto: post e newsletter programmati, liste e iscritti. Se uno non risponde l'ente resta, così non parte niente a sua insaputa.
+  try {
+    await ritiraTutto(env, db, org);
+    for (const l of (await db.prepare('SELECT id, listmonk_id FROM liste WHERE org_id = ?').bind(org.id).all()).results) await togliDaListmonk(env, db, l);
+  } catch (e) { throw new Errore(`Ente non cancellato, perché alcuni invii o iscritti non si sono potuti ritirare: ${e.message} Riprova, oppure riporta in bozza i contenuti programmati e cancella le liste a mano.`, e.stato || 502); }
   const { results } = await db.prepare('SELECT chiave FROM documenti WHERE org_id = ?').bind(org.id).all();
   for (const d of results) await env.FILE.delete(d.chiave);
   if (org.logo) await env.FILE.delete(org.logo);

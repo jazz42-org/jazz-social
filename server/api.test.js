@@ -14,7 +14,7 @@ const { giroListe } = await import('./rotte/contatti.js');
 
 // --- Servizi finti: rispondono come le API vere usate da JazzSocial ---
 const visto = { postiz: [], listmonk: [] };
-const stato = { post: 'QUEUE', iscritti: new Map(), rubrica: null };
+const stato = { post: 'QUEUE', iscritti: new Map(), rubrica: null, dentro: null, guasto: false };
 const leggiCorpo = req => new Promise(ok => { const p = []; req.on('data', d => p.push(d)); req.on('end', () => ok(Buffer.concat(p))); });
 const rispondi = (res, s, j) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(j)); };
 const servizio = f => new Promise(ok => { const s = http.createServer(async (req, res) => f(req, res, await leggiCorpo(req))); s.listen(0, '127.0.0.1', () => ok(s)); });
@@ -43,6 +43,8 @@ before(async () => {
       stato.iscritti.set(corpo.email, { id: stato.iscritti.size + 1, email: corpo.email }); return rispondi(res, 200, { data: {} });
     }
     if (u.startsWith('/subscribers?per_page=1')) { const e = decodeURIComponent(u).match(/'(.+)'/)[1]; return rispondi(res, 200, { data: { results: stato.iscritti.has(e) ? [stato.iscritti.get(e)] : [] } }); }
+    if (stato.guasto) return rispondi(res, 500, {});
+    if (stato.dentro && u === '/subscribers?list_id=7&per_page=all') return rispondi(res, 200, { data: { results: stato.dentro } });
     if (u.startsWith('/subscribers?list_id')) return rispondi(res, 200, { data: { results: [] } });
     if (u === '/campaigns' && req.method === 'POST') return rispondi(res, 200, { data: { id: 9 } });
     if (u === '/campaigns/9') return rispondi(res, 200, { data: { status: 'finished', sent: 2, to_send: 2, views: 1, clicks: 1 } });
@@ -115,6 +117,10 @@ test('JazzSocial dall\'inizio alla fine, con servizi finti', async t => {
   await t.test('post: dagli stati a Postiz, con immagine e link con UTM', async () => {
     assert.equal((await api('PUT', `${S}/connettori/postiz`, { chiave: 'sbagliata' })).stato, 409);
     assert.equal((await api('PUT', `${S}/connettori/postiz`, { chiave: 'chiave-postiz-finta' })).stato, 200);
+    const altro = (await api('POST', '/api/org', { nome: 'Altro Ente Finto' })).j;
+    const doppia = await api('PUT', `/api/org/${altro.slug}/connettori/postiz`, { chiave: 'chiave-postiz-finta' });
+    assert.equal(doppia.stato, 409); assert.match(doppia.j.errore, /altro ente/);
+    assert.equal((await api('PUT', `${S}/connettori/postiz`, { chiave: 'chiave-postiz-finta' })).stato, 200, 'lo stesso ente può salvarla di nuovo');
     post = (await api('POST', `${S}/contenuti`, { titolo: 'Corso di teatro', testo: 'Al via il corso di teatro.', canali: ['facebook'], quando: domani, link: 'https://ente.example/teatro', immagini: [img.id], campagna: 'Teatro 2027' })).j;
     assert.equal(post.stato, 'idea');
     assert.equal((await api('POST', `${S}/contenuti/${post.id}/stato`, { stato: 'programmato' })).stato, 409, 'senza approvazione non si programma');
@@ -184,14 +190,15 @@ test('JazzSocial dall\'inizio alla fine, con servizi finti', async t => {
 
   await t.test('newsletter: lista in listmonk con doppio opt-in, campagna con firma', async () => {
     const f = (await api('GET', `${S}/firme`)).j[0];
-    const n = (await api('POST', `${S}/contenuti`, { tipo: 'newsletter', titolo: 'Notizie di gennaio', oggetto: 'Le notizie', testo: 'Ciao a tutti.', lista_id: lista.id, firma_id: f.id, quando: domani })).j;
+    const n = (await api('POST', `${S}/contenuti`, { tipo: 'newsletter', titolo: 'Notizie di gennaio', oggetto: 'Le notizie {{{ .X }}}', testo: 'Ciao a tutti {{{ .X }}}.', lista_id: lista.id, firma_id: f.id, quando: domani })).j;
     await api('POST', `${S}/contenuti/${n.id}/stato`, { stato: 'approvare' });
     assert.equal((await api('POST', `${S}/contenuti/${n.id}/stato`, { stato: 'programmato' })).j.stato, 'programmato');
     assert.equal(visto.listmonk.find(x => x.u === '/lists').corpo.optin, 'double');
     const iscr = visto.listmonk.filter(x => x.u === '/subscribers' && x.metodo === 'POST').map(x => [x.corpo.email, x.corpo.preconfirm_subscriptions]);
     assert.deepEqual(iscr.sort(), [['anna@example.com', false], ['luca@example.com', true], ['mario@example.com', true]]);
     const camp = visto.listmonk.find(x => x.u === '/campaigns').corpo;
-    assert.match(camp.body, /La segreteria/); assert.equal(camp.subject, 'Le notizie');
+    assert.match(camp.body, /La segreteria/); assert.match(camp.subject, /^Le notizie /);
+    assert.ok(!camp.subject.includes('{{') && !camp.body.includes('{{'), 'le graffe dell\'ente non diventano comandi del modello');
     assert.equal(visto.listmonk.find(x => x.u === '/campaigns/9/status').corpo.status, 'scheduled');
     await giroEsiti(globalThis.envProva);
     const r = (await api('GET', `${S}/risultati`)).j.newsletter[0];
@@ -277,4 +284,56 @@ test('JazzSocial dall\'inizio alla fine, con servizi finti', async t => {
     cookie = admin2;
     assert.equal((await api('POST', `${S}/contenuti/${d.id}/stato`, { stato: 'programmato' })).stato, 200, 'lo approva l\'altra persona');
   });
+
+  await t.test('inviti: si vedono e si revocano', async () => {
+    const link = (await api('POST', '/api/inviti', { email: 'revocata@ente.example', ruolo: 'membro', org: [] })).j.link;
+    const i = (await api('GET', '/api/inviti')).j;
+    assert.deepEqual(i.map(x => x.email), ['revocata@ente.example']);
+    assert.equal((await api('DELETE', `/api/inviti/${i[0].id}`)).stato, 200);
+    const admin = cookie; cookie = '';
+    assert.equal((await api('POST', '/api/auth/invito', { token: new URL(link).searchParams.get('t'), nome: 'X', password: 'password-lunga-123' })).stato, 410);
+    cookie = admin;
+  });
+
+  await t.test('chi non è entrato è rifiutato prima di leggere il corpo; senza accesso il massimo è più basso', async () => {
+    const admin = cookie; cookie = '';
+    assert.equal((await api('POST', `${S}/contenuti`, { testo: 'x'.repeat(3_000_000) })).stato, 401);
+    assert.equal((await api('POST', '/api/auth/entra', { email: 'x'.repeat(100_000) })).stato, 413);
+    cookie = admin;
+  });
+
+  await t.test('cancellare un ente ritira prima invii e iscritti; un invito vecchio non apre l\'ente che ne prende il numero', async () => {
+    const n = (await api('POST', `${S}/contenuti`, { tipo: 'newsletter', titolo: 'Da ritirare', oggetto: 'Ultima', testo: 'Ciao.', lista_id: lista.id, quando: domani })).j;
+    const db = globalThis.envProva.DB.sqlite;
+    db.prepare("UPDATE contenuti SET stato = 'programmato', esterno = '{\"listmonk\":9}' WHERE id = ?").run(n.id);
+    for (const x of db.prepare('SELECT id FROM organizzazioni WHERE id > ?').all(o.id)) db.prepare('DELETE FROM organizzazioni WHERE id = ?').run(x.id); // così il numero dell'ente si libera
+    const link = (await api('POST', '/api/inviti', { email: 'vecchia@ente.example', ruolo: 'membro', org: [o.id] })).j.link;
+    db.exec("UPDATE inviti SET creato = datetime('now', '-1 day') WHERE usato IS NULL");
+    stato.guasto = true; visto.postiz.length = 0;
+    const no = await api('DELETE', S);
+    assert.equal(no.stato, 502); assert.match(no.j.errore, /non cancellato/);
+    assert.equal((await api('GET', S)).stato, 200, 'se listmonk non risponde l\'ente resta');
+    stato.guasto = false; visto.listmonk.length = 0;
+    stato.dentro = [{ id: 1, lists: [{ id: 7 }] }, { id: 2, lists: [{ id: 7 }, { id: 99 }] }, { id: 3, status: 'blocklisted', lists: [{ id: 7 }] }];
+    assert.equal((await api('DELETE', S)).stato, 200);
+    const tolti = visto.listmonk.filter(x => x.metodo === 'DELETE').map(x => x.u);
+    assert.equal(tolti[0], '/campaigns/9'); assert.ok(tolti.includes('/lists/7'));
+    assert.deepEqual([...new Set(tolti.filter(u => u.startsWith('/subscribers')))], ['/subscribers?id=1'], 'chi è anche in altre liste, o è bloccato, resta');
+    assert.ok(visto.postiz.some(x => x.metodo === 'DELETE' && x.u === '/posts/p-1'), 'i post programmati escono da Postiz');
+    const nuovo = (await api('POST', '/api/org', { nome: 'Ente Nuovo' })).j;
+    assert.equal(nuovo.id, o.id, 'il numero si riusa');
+    const admin = cookie; cookie = '';
+    assert.equal((await api('POST', '/api/auth/invito', { token: new URL(link).searchParams.get('t'), nome: 'Vecchia', password: 'password-lunga-123' })).stato, 200);
+    assert.deepEqual((await api('GET', '/api/org')).j, []);
+    cookie = admin;
+  });
+});
+
+test('logo SVG: riconosciuto anche con dichiarazione e commenti, e tanti commenti non rallentano', async () => {
+  const { tipoLogo } = await import('./rotte/file.js'), t = s => tipoLogo(new TextEncoder().encode(s))?.[0];
+  assert.equal(t('\uFEFF<?xml version="1.0"?>\n<!-- a --><!DOCTYPE svg>\n<!-- b -->\n<svg xmlns="x"/>'), 'svg');
+  assert.equal(t('<!-- <svg> --><html>'), undefined);
+  const inizio = performance.now();
+  assert.equal(t('<!---->'.repeat(500) + '<p>'), undefined);
+  assert.ok(performance.now() - inizio < 1000);
 });

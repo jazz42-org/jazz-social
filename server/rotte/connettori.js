@@ -52,6 +52,10 @@ rotta('PUT', '/api/org/:slug/connettori/:tipo', 'admin', async ({ env, db, org, 
   if (tipo === 'postiz') {
     // La chiave della Public API di Postiz: in Postiz, Settings, Agents / Dev, API Key. Una per ente.
     const chiave = testo(corpo.chiave, 'chiave', { obbligatorio: true, max: 200 });
+    // Con la stessa chiave due enti pubblicherebbero l'uno sui canali dell'altro.
+    const { results } = await db.prepare("SELECT org_id, dati FROM connettori WHERE tipo = 'postiz' AND org_id != ?").bind(org.id).all();
+    for (const r of results) if ((await decifra(env, r.dati, contesto(r.org_id, 'postiz')).catch(() => null))?.chiave === chiave)
+      throw new Errore('Questa chiave di Postiz è già usata da un altro ente: serve un\'organizzazione Postiz diversa per ogni ente, ognuna con la sua chiave.', 409);
     const canali = await postiz(env, chiave, 'GET', '/integrations');
     await salvaConnettore(env, db, org.id, 'postiz', { chiave }, { nome: 'Postiz', fine: '…' + chiave.slice(-4), canali: canali.length });
     return { ok: true };
