@@ -104,6 +104,23 @@ test('tabelle: Excel con celle vuote saltate resta allineato', async () => {
   assert.deepEqual(await righeDaFile('contatti.xlsx', file), [['Email', 'Nome', 'Fonte'], ['mario@example.com', '', 'modulo']]);
 });
 
+test('tabelle: testo formattato, pronuncia tolta, celle e righe che si chiudono da sé', async () => {
+  const file = await zip({
+    'xl/sharedStrings.xml': '<sst><si><r><t>Ema</t></r><r><t xml:space="preserve">il</t></r><rPh sb="0" eb="1"><t>imeru</t></rPh></si></sst>',
+    'xl/worksheets/sheet1.xml': '<worksheet><cols><col min="1"/></cols><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" s="1"/><c r="C1" t="inlineStr"><is><t xml:space="preserve">Nome &amp; altro</t></is></c></row><row r="2"/><row r="3"><c r="A3"><v>7</v></c></row></sheetData></worksheet>',
+  });
+  assert.deepEqual(await righeDaFile('contatti.xlsx', file), [['Email', '', 'Nome & altro'], [], ['7']]);
+});
+
+test('tabelle: un file fatto apposta con tag mai chiusi si legge in fretta', async () => {
+  const ripeti = s => s.repeat(Math.ceil(200_000 / s.length)), foglio = x => ({ 'xl/worksheets/sheet1.xml': x }), inizio = Date.now();
+  for (const x of [foglio(ripeti('<row')), foglio(ripeti('<row>')), foglio('<row>' + ripeti('<c') + '</row>'), foglio('<row>' + ripeti('<c>') + '</row>'), foglio('<row><c>' + ripeti('<t') + '</c></row>'),
+    { ...foglio('<row></row>'), 'xl/sharedStrings.xml': ripeti('<si>') }, { ...foglio('<row></row>'), 'xl/sharedStrings.xml': '<si>' + ripeti('<rPh') + ripeti('<') + '</si>' }]) await righeDaFile('trappola.xlsx', await zip(x));
+  const [tab, riga, cella] = ['<table:table >', '<table:table-row>', '<table:table-cell>'];
+  for (const x of [ripeti('<table:table '), tab + ripeti(riga), tab + riga + ripeti(cella), tab + riga + cella + ripeti('<text:p>'), tab + riga + cella + '<text:p>' + ripeti('<')]) await righeDaFile('trappola.ods', await zip({ 'content.xml': x }));
+  assert.ok(Date.now() - inizio < 3000, 'troppo lento');
+});
+
 test('tabelle: OpenDocument con celle ripetute', async () => {
   const file = await zip({ 'content.xml': '<office:document-content><table:table table:name="F1"><table:table-row><table:table-cell><text:p>Email</text:p></table:table-cell><table:table-cell table:number-columns-repeated="2"/><table:table-cell><text:p>Nome</text:p></table:table-cell></table:table-row>'
     + '<table:table-row><table:table-cell><text:p>anna@example.com</text:p></table:table-cell><table:table-cell table:number-columns-repeated="2"/><table:table-cell><text:p>Anna</text:p></table:table-cell></table:table-row></table:table></office:document-content>' });
