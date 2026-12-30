@@ -2,4 +2,6 @@ node_modules/
 app/dist/
 dati/
 .env
+.env.*
+!.env.example
 *.local
