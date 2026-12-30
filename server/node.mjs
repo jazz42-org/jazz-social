@@ -92,9 +92,8 @@ export function creaEnv(extra = {}) {
 export function servi(env) {
   return http.createServer(async (req, res) => {
     try {
-      const base = process.env.URL_PUBBLICO ? new URL(process.env.URL_PUBBLICO) : null;
       const host = req.headers.host || 'localhost';
-      const proto = base?.protocol.replace(':', '') || (req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http');
+      const proto = /^https:/i.test(env.PUBBLICO || '') || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
       const metodo = req.method || 'GET';
       // L'IP e "questo computer" li decide il server, mai il client: si tolgono le intestazioni interne che arrivano da fuori.
       // L'IP è l'ultimo di X-Forwarded-For, quello scritto dal proxy (Traefik, Caddy). shortcut: con due proxy in fila è l'IP del primo proxy; allora leggere un'intestazione dedicata.

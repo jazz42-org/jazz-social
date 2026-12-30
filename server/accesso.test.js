@@ -1,7 +1,7 @@
 // Limiti di accesso: accedi() sul database vero in memoria, con dati finti.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { apriDb, migra } from './node.mjs';
+import { apriDb, migra, servi } from './node.mjs';
 import { accedi, primoUtente, rete } from './auth.js';
 
 const PW = 'una-password-lunga', EMAIL = 'anna@esempio.it';
@@ -16,6 +16,16 @@ test('accesso: le richieste arrivate insieme si contano tutte, e un accesso rius
   assert.equal(esiti.filter(x => x === 401).length, 10);
   assert.equal(esiti.filter(x => x === 429).length, 15);
   assert.equal(await prova(db, PW, '198.51.100.7'), 200, 'da un altro indirizzo si entra');
+});
+
+test('https: basta che PUBBLICO nel .env inizi con https, anche se il proxy non lo dice', async () => {
+  const hsts = async (PUBBLICO, h = {}) => {
+    const s = servi({ PUBBLICO, ASSETS: { fetch: () => new Response('ok') } }); await new Promise(ok => s.listen(0, '127.0.0.1', ok));
+    try { const r = await fetch(`http://127.0.0.1:${s.address().port}/`, { headers: { connection: 'close', ...h } }); await r.text(); return r.headers.get('strict-transport-security'); } finally { s.close(); }
+  };
+  assert.ok(await hsts('https://social.example'));
+  assert.equal(await hsts('http://localhost:5200'), null);
+  assert.ok(await hsts('http://localhost:5200', { 'x-forwarded-proto': 'https' }), 'il proxy che lo dice vale ancora');
 });
 
 test('accesso: gli IPv6 della stessa rete contano come uno, gli IPv4 restano distinti', () => {
