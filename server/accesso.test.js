@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { apriDb, migra } from './node.mjs';
-import { accedi, primoUtente } from './auth.js';
+import { accedi, primoUtente, rete } from './auth.js';
 
 const PW = 'una-password-lunga', EMAIL = 'anna@esempio.it';
 async function conAdmin() { const db = apriDb(':memory:'); migra(db); await primoUtente(db, { nome: 'Anna Finta', email: EMAIL, password: PW }); return db; }
@@ -16,4 +16,23 @@ test('accesso: le richieste arrivate insieme si contano tutte, e un accesso rius
   assert.equal(esiti.filter(x => x === 401).length, 10);
   assert.equal(esiti.filter(x => x === 429).length, 15);
   assert.equal(await prova(db, PW, '198.51.100.7'), 200, 'da un altro indirizzo si entra');
+});
+
+test('accesso: gli IPv6 della stessa rete contano come uno, gli IPv4 restano distinti', () => {
+  assert.equal(rete('2001:db8:1:2:3:4:5:6'), rete('2001:0DB8:1:2::9'));
+  assert.notEqual(rete('2001:db8:1:2::1'), rete('2001:db8:1:3::1'));
+  assert.equal(rete('2001:db8::1'), '2001:db8:0:0::/64');
+  assert.equal(rete('::ffff:203.0.113.1'), '203.0.113.1');
+  assert.equal(rete('203.0.113.1'), '203.0.113.1');
+  assert.equal(rete(''), '');
+});
+
+test('accesso: tetto per email da tutti gli indirizzi, che si scioglie in 5 minuti', async () => {
+  const db = await conAdmin(), { sqlite } = db;
+  const riga = sqlite.prepare('INSERT INTO tentativi (chiave, quando) VALUES (?, ?)');
+  for (let i = 0; i < 99; i++) riga.run('login-email:' + EMAIL, Date.now());
+  assert.equal(await prova(db, 'sbagliata', '198.51.100.7'), 401);
+  assert.equal(await prova(db, PW, '198.51.100.8'), 429);
+  sqlite.prepare('UPDATE tentativi SET quando = quando - 301000').run();
+  assert.equal(await prova(db, PW, '198.51.100.8'), 200);
 });
